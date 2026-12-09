@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <exception>
@@ -18,15 +17,7 @@ bool parse_count(std::string_view input, std::size_t &value) {
   return result.ec == std::errc{} && result.ptr == end;
 }
 
-// Return m when none of the current player's pits contains a stone.
-std::size_t first_legal_pit(const Board &board, std::size_t m) {
-  const auto own_pits_end = board.begin() + m;
-  const auto pit = std::find_if(board.begin(), own_pits_end,
-                                [](std::size_t stones) { return stones != 0; });
-  return static_cast<std::size_t>(pit - board.begin());
-}
-
-std::size_t sow(Board &board, std::size_t pit) {
+void sow(Board &board, std::size_t pit) {
   const auto stones = board[pit];
   board[pit] = 0;
 
@@ -44,7 +35,6 @@ std::size_t sow(Board &board, std::size_t pit) {
     landing = (landing + 1) % board.size();
     ++board[landing];
   }
-  return landing;
 }
 
 void print_board(const Board &board) {
@@ -57,40 +47,29 @@ void print_board(const Board &board) {
   std::cout << '\n';
 }
 
-void play(std::size_t m, std::size_t n, std::size_t k) {
-  Board board(2 * (m + 1), n);
-  board[m] = 0;
-  board.back() = 0;
-  print_board(board);
-
-  for (std::size_t moves = 0; moves < k; ++moves) {
-    const auto pit = first_legal_pit(board, m);
-    if (pit == m) {
-      break;
+void print_successors(const Board &board, std::size_t m) {
+  for (std::size_t pit = 0; pit < m; ++pit) {
+    if (board[pit] == 0) {
+      continue;
     }
-    const auto landing = sow(board, pit);
-    if (landing != m) {
-      std::rotate(board.begin(), board.begin() + (m + 1), board.end());
-    }
+    auto successor = board;
+    sow(successor, pit);
+    print_board(successor);
   }
-  print_board(board);
 }
 
 } // namespace
 
 int main(int argc, char *argv[]) {
-  if (argc != 4) {
-    std::cerr << "Usage: " << argv[0] << " m n k\n";
+  if (argc != 3) {
+    std::cerr << "Usage: " << argv[0] << " m n\n";
     return 1;
   }
 
   std::size_t m = 0;
   std::size_t n = 0;
-  std::size_t k = 0;
-  if (!parse_count(argv[1], m) || !parse_count(argv[2], n) ||
-      !parse_count(argv[3], k) || m == 0 || n == 0) {
-    std::cerr
-        << "m and n must be positive integers and k must be non-negative.\n";
+  if (!parse_count(argv[1], m) || !parse_count(argv[2], n) || m == 0 || n == 0) {
+    std::cerr << "m and n must be positive integers.\n";
     return 1;
   }
   const auto max_count = std::numeric_limits<std::size_t>::max();
@@ -100,7 +79,11 @@ int main(int argc, char *argv[]) {
   }
 
   try {
-    play(m, n, k);
+    Board board(2 * (m + 1), n);
+    board[m] = 0;
+    board.back() = 0;
+    print_board(board);
+    print_successors(board, m);
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     return 1;
