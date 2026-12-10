@@ -18,7 +18,6 @@ namespace {
 
 using StoneCount = std::uint32_t;
 
-enum class Player { south, north };
 enum class EndRule { no_move_loses, empty_own_pits_wins };
 
 struct Options {
@@ -27,19 +26,13 @@ struct Options {
   EndRule end_rule = EndRule::no_move_loses;
 };
 
-struct State {
-  std::vector<StoneCount> cells;
-  Player player;
-
-  bool operator==(const State &other) const {
-    return player == other.player && cells == other.cells;
-  }
-};
+// The first half contains the mover's pits and the second half the opponent's.
+using State = std::vector<StoneCount>;
 
 struct StateHash {
   std::size_t operator()(const State &state) const noexcept {
-    std::uint64_t hash = static_cast<std::uint64_t>(state.player);
-    for (const StoneCount stones : state.cells) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const StoneCount stones : state) {
       hash = (hash ^ stones) * 1099511628211ULL;
     }
     return static_cast<std::size_t>(hash);
@@ -52,6 +45,13 @@ struct SearchResult {
   StateSet visited;
   std::size_t depth = 0;
   std::uint64_t edges = 0;
+  std::uint64_t extra_turn_edges = 0;
+  std::size_t terminal_states = 0;
+
+  std::uint64_t duplicate_edges() const {
+    // Every discovered state except the initial one accounts for one new edge.
+    return edges - (visited.size() - 1);
+  }
 };
 
 using ProgressClock = std::chrono::steady_clock;
@@ -104,8 +104,7 @@ Options parse_options(int argc, char *argv[]) {
   return options;
 }
 
-std::size_t sow(State &state, std::size_t selected) {
-  auto &cells = state.cells;
+std::size_t sow(std::vector<StoneCount> &cells, std::size_t selected) {
   const std::size_t cell_count = cells.size();
   const StoneCount picked = cells[selected];
   cells[selected] = 0;
@@ -129,50 +128,51 @@ std::size_t sow(State &state, std::size_t selected) {
 }
 
 void print_progress(const SearchResult &result, std::size_t queued) {
-  const auto states = result.visited.size();
-  // Every discovered state except the initial one accounts for one new edge.
-  const auto duplicate_edges = result.edges - (states - 1);
-  std::clog << "states = " << states << " | edges = " << result.edges
-            << " | duplicate edges = " << duplicate_edges
+  std::clog << "states = " << result.visited.size() << " | edges = " << result.edges
+            << " | duplicate edges = " << result.duplicate_edges()
             << " | queue = " << queued << std::endl;
 }
 
 SearchResult enumerate(const Options &options) {
-  const std::size_t side_width = options.pits + 1;
-  State initial{std::vector<StoneCount>(2 * side_width, options.stones),
-                Player::south};
-  initial.cells[options.pits] = 0;
-  initial.cells.back() = 0;
+  const std::size_t pits = options.pits;
+  const std::size_t side_width = pits + 1;
+  const State initial(2 * pits, options.stones);
 
   SearchResult result;
   std::vector<const State *> current{&*result.visited.insert(initial).first};
   std::vector<const State *> next;
-  State candidate = initial;
+  std::vector<StoneCount> board(2 * side_width, 0);
+  std::vector<StoneCount> sown(board.size());
+  State candidate(initial.size());
   std::size_t expanded = 0;
   auto next_report = ProgressClock::now() + progress_interval;
 
   for (;;) {
     for (const State *state : current) {
-      const bool south = state->player == Player::south;
-      const std::size_t first_pit = south ? 0 : side_width;
-      const std::size_t own_store = first_pit + options.pits;
-      for (std::size_t pit = first_pit; pit < own_store; ++pit) {
-        if (state->cells[pit] == 0) {
+      // Stores are part of the sowing ring. Only the pits persist in the key.
+      std::copy_n(state->begin(), pits, board.begin());
+      std::copy_n(state->begin() + pits, pits, board.begin() + side_width);
+      const auto edges_before = result.edges;
+      for (std::size_t pit = 0; pit < pits; ++pit) {
+        if (board[pit] == 0) {
           continue;
         }
         ++result.edges;
-        candidate = *state;
-        const std::size_t landing = sow(candidate, pit);
+        sown = board;
+        const std::size_t landing = sow(sown, pit);
         const bool wins =
             options.end_rule == EndRule::empty_own_pits_wins &&
-            std::all_of(candidate.cells.begin() + first_pit,
-                        candidate.cells.begin() + own_store,
+            std::all_of(sown.begin(), sown.begin() + pits,
                         [](StoneCount count) { return count == 0; });
-        // Keep the mover in an immediate win so that the final state has no
-        // legal moves.
-        if (!wins && landing != own_store) {
-          candidate.player = south ? Player::north : Player::south;
-        }
+        const bool extra_turn = !wins && landing == pits;
+        result.extra_turn_edges += extra_turn;
+        // On handoff, put the new mover's pits first. For an immediate win,
+        // leave the empty pits first so the terminal state has no legal moves.
+        const bool handoff = !wins && !extra_turn;
+        const auto own = sown.begin();
+        const auto opponent = own + side_width;
+        std::copy_n(handoff ? opponent : own, pits, candidate.begin());
+        std::copy_n(handoff ? own : opponent, pits, candidate.begin() + pits);
         const auto [position, inserted] = result.visited.insert(candidate);
         if (inserted) {
           // Rehashing invalidates iterators but preserves pointers to stored
@@ -180,6 +180,7 @@ SearchResult enumerate(const Options &options) {
           next.push_back(&*position);
         }
       }
+      result.terminal_states += result.edges == edges_before;
       ++expanded;
       if (expanded % progress_check_states == 0) {
         const auto now = ProgressClock::now();
@@ -225,6 +226,10 @@ int main(int argc, char *argv[]) {
 
     print_progress(result, 0);
     std::cout << "state_count=" << result.visited.size() << '\n'
+              << "edges=" << result.edges << '\n'
+              << "duplicate_edges=" << result.duplicate_edges() << '\n'
+              << "extra_turn_edges=" << result.extra_turn_edges << '\n'
+              << "terminal_states=" << result.terminal_states << '\n'
               << "bfs_depth=" << result.depth << '\n'
               << "elapsed_seconds=" << std::fixed << std::setprecision(9)
               << elapsed << '\n';
