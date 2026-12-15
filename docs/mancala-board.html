@@ -1,0 +1,1446 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マンカラ盤面ビルダー</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --ground: #F1F2F5;
+    --panel: #FFFFFF;
+    --panel-sunk: #F7F8FA;
+    --line: #DCDFE6;
+    --line-soft: #E9EBF0;
+    --text: #1B2129;
+    --text-dim: #667085;
+    --accent: #A96E00;
+    --accent-line: #D79B00;
+    --accent-soft: #FBF2DC;
+    --danger: #C02637;
+    --danger-soft: #FDECEE;
+    --alert: #E11D3D;
+    --alert-ink: #FFFFFF;
+    --on: #0B7A52;
+    --on-soft: #DFF3EA;
+    --bottom-tint: #FBDDE2;
+    --bottom-ink: #A32338;
+    --top-tint: #D6F1E4;
+    --top-ink: #0B6B48;
+    --shadow: 0 1px 2px rgba(27, 33, 41, .06), 0 8px 24px -12px rgba(27, 33, 41, .18);
+    --paper: #FFFFFF;
+    --paper-line: #DCDFE6;
+    --radius: 6px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #131519;
+      --panel: #1B1F25;
+      --panel-sunk: #22262E;
+      --line: #2F3540;
+      --line-soft: #262B33;
+      --text: #E6E9EF;
+      --text-dim: #98A1AF;
+      --accent: #E9B44C;
+      --accent-line: #E9B44C;
+      --accent-soft: #342C17;
+      --danger: #FF8A96;
+      --danger-soft: #3A2126;
+      --alert: #FF5A70;
+      --alert-ink: #2B080F;
+      --on: #57D3A2;
+      --on-soft: #14322A;
+      --bottom-tint: #3A2229;
+      --bottom-ink: #FFA9B6;
+      --top-tint: #14332A;
+      --top-ink: #5FD9A8;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -14px rgba(0, 0, 0, .8);
+      --paper: #FFFFFF;
+      --paper-line: #33383F;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #131519;
+    --panel: #1B1F25;
+    --panel-sunk: #22262E;
+    --line: #2F3540;
+    --line-soft: #262B33;
+    --text: #E6E9EF;
+    --text-dim: #98A1AF;
+    --accent: #E9B44C;
+    --accent-line: #E9B44C;
+    --accent-soft: #342C17;
+    --danger: #FF8A96;
+    --danger-soft: #3A2126;
+    --alert: #FF5A70;
+    --alert-ink: #2B080F;
+    --on: #57D3A2;
+    --on-soft: #14322A;
+    --bottom-tint: #3A2229;
+    --bottom-ink: #FFA9B6;
+    --top-tint: #14332A;
+    --top-ink: #5FD9A8;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -14px rgba(0, 0, 0, .8);
+    --paper: #FFFFFF;
+    --paper-line: #33383F;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: "IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 36px 24px 72px; display: flex; flex-direction: column; gap: 22px; }
+
+  .masthead { display: flex; flex-direction: column; gap: 4px; }
+  .eyebrow { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+  h1 { font-size: 27px; font-weight: 600; letter-spacing: .01em; margin: 0; text-wrap: balance; }
+  .lede { margin: 0; color: var(--text-dim); font-size: 14px; max-width: 64ch; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+
+  /* ---- 局面入力 ---- */
+  .loader { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 9px; }
+  .loader > label { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--text-dim); }
+  .loadrow { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+  #posInput {
+    flex: 1 1 420px; min-width: 0;
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 15px; letter-spacing: .04em;
+    color: var(--text); background: var(--panel-sunk);
+    border: 1px solid var(--line); border-radius: 4px; padding: 8px 11px; font-variant-numeric: tabular-nums;
+  }
+  #posInput.bad { border-color: var(--danger); background: var(--danger-soft); }
+  .msg { font-size: 13px; min-height: 1.4em; }
+  .msg.err { color: var(--danger); }
+  .msg.ok { color: var(--on); }
+  .msg.busy { color: var(--accent); }
+
+  button {
+    font: inherit; font-size: 14px;
+    background: var(--panel-sunk); color: var(--text);
+    border: 1px solid var(--line); border-radius: 4px; padding: 7px 16px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent-line); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); font-weight: 500; }
+  :focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+
+  /* ---- 設定 ---- */
+  .console { display: grid; grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .field { padding: 14px 18px 16px; border-right: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .field:last-child { border-right: 0; }
+  .field > label {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; letter-spacing: .13em;
+    text-transform: uppercase; color: var(--text-dim);
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  }
+  .field .val { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stepper { display: flex; align-items: center; gap: 8px; }
+  input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent-line); height: 22px; }
+  input[type="number"], select {
+    font: inherit; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 14px;
+    color: var(--text); background: var(--panel-sunk);
+    border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; width: 100%; font-variant-numeric: tabular-nums;
+  }
+  input[type="number"] { width: 74px; flex: 0 0 auto; }
+  select { cursor: pointer; }
+
+  /* ---- 手番バー ---- */
+  .statusbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 13px 16px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 17px; font-weight: 700; letter-spacing: .02em;
+    border-radius: 999px; padding: 9px 20px 9px 16px; border: 2px solid transparent;
+  }
+  .badge .key {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; opacity: .8;
+  }
+  .badge.turn { background: var(--bottom-tint); color: var(--bottom-ink); border-color: currentColor; }
+  .badge.turn[data-side="top"] { background: var(--top-tint); color: var(--top-ink); }
+  .badge.extra.on { background: var(--alert); color: var(--alert-ink); border-color: var(--alert); box-shadow: 0 0 0 4px color-mix(in srgb, var(--alert) 22%, transparent); }
+  .badge.extra.off { background: transparent; color: var(--text-dim); border-color: var(--line); border-style: dashed; }
+  @media (prefers-reduced-motion: no-preference) {
+    .badge.extra.on { animation: pop .45s ease-out; }
+    @keyframes pop { from { transform: scale(.9); } 60% { transform: scale(1.06); } to { transform: scale(1); } }
+  }
+  .statusbar .spacer { flex: 1; }
+  .statusbar button { padding: 7px 14px; }
+  .note { font-size: 13px; color: var(--text-dim); }
+  .note.warn { color: var(--danger); font-weight: 500; }
+
+  /* ---- 終局バナー ---- */
+  .verdict {
+    display: flex; align-items: stretch; gap: 0; overflow: hidden;
+    border-width: 2px; border-color: var(--win-ink);
+    --win-tint: var(--bottom-tint); --win-ink: var(--bottom-ink);
+  }
+  .verdict[data-side="top"] { --win-tint: var(--top-tint); --win-ink: var(--top-ink); }
+  .verdict .vmark {
+    display: flex; align-items: center; padding: 0 20px;
+    background: var(--win-ink); color: var(--panel);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 13px; font-weight: 600; letter-spacing: .2em; white-space: nowrap;
+  }
+  .verdict .vmain { padding: 14px 22px; display: flex; flex-direction: column; gap: 2px; background: var(--win-tint); flex: 1; }
+  .verdict .vmain b { font-size: 27px; font-weight: 700; line-height: 1.25; color: var(--win-ink); }
+  .verdict .vmain span { font-size: 13.5px; color: var(--text-dim); }
+
+  /* ---- ページ内タブ ---- */
+  .tabbar { display: flex; gap: 6px; border-bottom: 2px solid var(--line); padding: 0 2px; }
+  .ptab {
+    background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+    padding: 9px 18px 10px; margin-bottom: -2px;
+    font-size: 15.5px; font-weight: 600; color: var(--text-dim); cursor: pointer;
+  }
+  .ptab:hover:not(:disabled) { color: var(--text); }
+  .ptab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent-line); }
+  .pane { display: flex; flex-direction: column; gap: 22px; }
+  .pane[hidden] { display: none; }
+
+  /* ---- 盤面 ---- */
+  .stage { background: var(--paper); border: 1px solid var(--paper-line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; overflow-x: auto; }
+  .stage svg { display: block; width: 100%; height: auto; min-width: 480px; }
+  .stage .pocket { cursor: pointer; }
+  .stage .pocket.disabled { cursor: default; }
+  .stage .hit { fill: transparent; }
+  .stage .pocket:not(.disabled):hover .body { filter: brightness(.94); }
+
+  .readout { display: flex; flex-wrap: wrap; gap: 6px 22px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; color: var(--text-dim); }
+  .readout b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  /* ---- 書き出し ---- */
+  .export { overflow: hidden; }
+  .exhead { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
+  .tab { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; letter-spacing: .04em; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--text-dim); padding: 5px 12px; }
+  .tab:hover { color: var(--text); background: var(--panel-sunk); }
+  .tab[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+  .exhead .spacer { flex: 1; }
+  .imgrow {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 11px 14px; border-bottom: 1px solid var(--line-soft); background: var(--panel-sunk);
+  }
+  .imgrow .grouplabel { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--text-dim); }
+  .imgrow select { width: auto; }
+  /* ---- トグルスイッチ ---- */
+  .switch { display: flex; align-items: center; gap: 10px; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch .track {
+    position: relative; width: 52px; height: 28px; flex: 0 0 auto;
+    background: var(--panel-sunk); border: 1px solid var(--line); border-radius: 999px;
+    transition: background .15s ease, border-color .15s ease; cursor: pointer;
+  }
+  .switch .track::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+    border-radius: 50%; background: var(--text-dim); transition: transform .15s ease, background .15s ease;
+  }
+  .switch input:checked + .track { background: var(--accent-soft); border-color: var(--accent-line); }
+  .switch input:checked + .track::after { transform: translateX(24px); background: var(--accent-line); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+  .switch .names { font-size: 13.5px; line-height: 1.35; cursor: pointer; }
+  .switch .names b { font-weight: 600; }
+  .switch .names span { display: block; color: var(--text-dim); font-size: 11.5px; }
+  @media (prefers-reduced-motion: reduce) { .switch .track, .switch .track::after { transition: none; } }
+
+  /* ---- 分析モード ---- */
+  .analysis { padding: 16px 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .anahead { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; font-size: 13.5px; color: var(--text-dim); }
+  .anahead b { color: var(--text); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .succgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+  .succ { border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: var(--panel); display: flex; flex-direction: column; }
+  .succ.terminal { border-color: var(--alert); }
+  .succhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 11px; border-bottom: 1px solid var(--line-soft); background: var(--panel-sunk); }
+  .succhead .seq { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 14px; font-weight: 600; color: var(--text); }
+  .chip {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; letter-spacing: .04em;
+    border-radius: 999px; padding: 2px 9px; border: 1px solid var(--line); color: var(--text-dim);
+  }
+  .chip.hot { background: var(--alert); border-color: var(--alert); color: var(--alert-ink); font-weight: 600; }
+  .chip.end { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); font-weight: 600; }
+  .succboard { background: #FFFFFF; padding: 7px; border-bottom: 1px solid var(--line-soft); }
+  .succboard svg { display: block; width: 100%; height: auto; }
+  .succfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 11px; }
+  .succfoot .line {
+    flex: 1 1 100%; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px;
+    color: var(--text-dim); font-variant-numeric: tabular-nums; word-break: break-all;
+  }
+  .succfoot button { padding: 4px 11px; font-size: 12.5px; }
+
+  pre.source { margin: 0; padding: 16px 18px; background: var(--panel-sunk); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12.5px; line-height: 1.65; color: var(--text); max-height: 300px; overflow: auto; white-space: pre; }
+  .hint { padding: 10px 18px; font-size: 12.5px; color: var(--text-dim); border-top: 1px solid var(--line-soft); margin: 0; }
+  code, .hint code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; background: var(--panel-sunk); border: 1px solid var(--line-soft); border-radius: 3px; padding: 1px 5px; }
+  footer { color: var(--text-dim); font-size: 12.5px; }
+  @media (max-width: 640px) {
+    .wrap { padding: 26px 14px 56px; }
+    .field { border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div class="eyebrow">Mancala / combinatorial game theory</div>
+    <h1>マンカラ盤面ビルダー</h1>
+    <p class="lede">ポケットをクリックすると石が撒かれます。局面はテキストで読み書きでき、PNG・GIF・SVG・drawio で書き出せます。</p>
+  </header>
+
+  <div class="card loader">
+    <label for="posInput">局面（1番から順に空白区切り）</label>
+    <div class="loadrow">
+      <input id="posInput" type="text" spellcheck="false" autocomplete="off" aria-describedby="loadMsg">
+      <button id="showBtn" class="primary">表示</button>
+      <button id="resetBtn">初期局面</button>
+    </div>
+    <div class="msg" id="loadMsg" role="status"></div>
+  </div>
+
+  <div class="card console">
+    <div class="field">
+      <label for="size">サイズ（片側のポケット数） <span class="val" id="sizeVal">6</span></label>
+      <div class="stepper">
+        <input type="range" id="size" min="1" max="10" step="1" value="6">
+        <input type="number" id="sizeNum" min="1" max="10" step="1" value="6">
+      </div>
+    </div>
+    <div class="field">
+      <label for="seeds">初期石数（1ポケットあたり） <span class="val" id="seedsVal">4</span></label>
+      <div class="stepper">
+        <input type="range" id="seeds" min="0" max="12" step="1" value="4">
+        <input type="number" id="seedsNum" min="0" max="48" step="1" value="4">
+      </div>
+    </div>
+    <div class="field">
+      <label for="rule">ルール</label>
+      <select id="rule">
+        <option value="basic">通常（自陣のみ）</option>
+        <option value="impartial">不偏（全ポケット）</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="formSwitch">終了規則</label>
+      <div class="switch">
+        <input type="checkbox" id="formSwitch">
+        <label class="track" for="formSwitch"></label>
+        <label class="names" for="formSwitch"><b id="formName">正規形</b><span id="formDesc">着手できない側の負け</span></label>
+      </div>
+    </div>
+    <div class="field">
+      <label for="stoneMode">石の表示</label>
+      <select id="stoneMode">
+        <option value="auto">自動（多いときは数字）</option>
+        <option value="stones">常に石を並べる</option>
+        <option value="count">常に数字</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card statusbar">
+    <span class="badge turn" id="turnBadge" data-side="bottom"><span class="key">手番</span><span id="turnText">下段</span></span>
+    <span class="badge extra off" id="extraBadge"><span class="key">連続着手</span><span id="extraText">OFF</span></span>
+    <span class="note" id="stateNote"></span>
+    <span class="spacer"></span>
+    <button id="swapBtn">手番を交代</button>
+    <button id="undoBtn" disabled>1手戻す</button>
+  </div>
+
+  <div class="card verdict" id="verdict" data-side="bottom" hidden>
+    <div class="vmark">終局</div>
+    <div class="vmain"><b id="vWinner"></b><span id="vWhy"></span></div>
+  </div>
+
+  <div class="tabbar" role="tablist" aria-label="モード">
+    <button class="ptab" role="tab" data-pane="play" aria-selected="true">プレイ</button>
+    <button class="ptab" role="tab" data-pane="analysis" aria-selected="false">分析モード</button>
+  </div>
+
+  <div class="pane" id="panePlay">
+
+  <div class="stage" id="stage"></div>
+
+  <div class="readout" id="readout"></div>
+
+  <section class="card export">
+    <div class="imgrow">
+      <span class="grouplabel">画像</span>
+      <button id="pngBtn">PNG（現局面）</button>
+      <button id="gifGameBtn">GIF（対戦履歴）</button>
+      <button id="gifMoveBtn">GIF（直前の1手）</button>
+      <label for="gifDelay" class="grouplabel" style="margin-left:6px">切り替え速度</label>
+      <select id="gifDelay">
+        <option value="10">0.10 秒 / 枚</option>
+        <option value="20">0.20 秒 / 枚</option>
+        <option value="35" selected>0.35 秒 / 枚</option>
+        <option value="60">0.60 秒 / 枚</option>
+        <option value="100">1.00 秒 / 枚</option>
+        <option value="150">1.50 秒 / 枚</option>
+      </select>
+    </div>
+    <div class="exhead" role="tablist" aria-label="書き出し形式">
+      <button class="tab" role="tab" data-fmt="text" aria-selected="true">テキスト</button>
+      <button class="tab" role="tab" data-fmt="svg" aria-selected="false">SVG</button>
+      <button class="tab" role="tab" data-fmt="drawio" aria-selected="false">drawio</button>
+      <span class="spacer"></span>
+      <button id="copyBtn">コピー</button>
+    </div>
+    <pre class="source" id="source"></pre>
+    <p class="hint" id="hint"></p>
+  </section>
+
+  </div><!-- /panePlay -->
+
+  <div class="pane" id="paneAnalysis" hidden>
+    <section class="card">
+      <div class="imgrow">
+        <span class="grouplabel">分析</span>
+        <button id="anaRefresh">再計算</button>
+        <button id="anaCopy">一覧をコピー</button>
+        <span class="note" id="anaNote">連続着手はまとめて 1 手として数えます。</span>
+      </div>
+      <div class="analysis" id="analysis"></div>
+    </section>
+  </div>
+
+  <footer>
+    番号は反時計回り。下段左端が <code>1</code>、右のストアが <code>n+1</code>、上段は右から <code>n+2</code>…、左のストアが <code>2n+2</code>。石は全ポケットと両ストアに撒かれ、連続着手は自分のストアで終わったときだけ発動します（不偏ゲームでは両ストア）。
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ================= 幾何（drawio の寸法をそのまま踏襲） ================= */
+  const G = {
+    pitD: 120.62, pitStep: 135, firstPitX: 140,
+    topPitY: 49.38, botPitY: 204.38,
+    bandY1: 43.75, bandY2: 193.75, bandH: 131.25, bandInset: 43.75,
+    storeW: 96, storeH: 96, storeY: 130.125, leftStoreX: 42.625, storeGap: 25.755,
+    pageH: 375, margin: 42.625,
+    labelDX: 8.12, labelDY: 8.12, labelW: 60, labelH: 30, labelFS: 30,
+    storeFS: 34, storePad: 6.25,
+    stoneMax: 30, boxW: 71.88, boxH: 65.31, boxCX: 59.06, boxCY: 72.655,
+    gapX: 0.396, gapY: 0.177,
+    capH: 62
+  };
+
+  const C = {
+    bandTop: "#00B978", bandBottom: "#F3A6B0", bandImpartial: "#B08BD8",
+    pitFill: "#EEF2F7", pitStroke: "#2F3542", pitSW: 3.5,
+    liveFill: "#FFF2CC", liveStroke: "#D79B00", liveSW: 5, liveStoreSW: 7,
+    storeTop: "#B7E1D0", storeBottom: "#F6BAC1", storeStroke: "#2F3542", storeSW: 3.5,
+    arrow: "#2F3542", stone: "#000000", text: "#000000", mark: "#FF334D",
+    alert: "#E11D3D", capBg: "#FFFFFF", capLine: "#C9CFD8", dim: 0.6
+  };
+
+  const BOARD_FONT = "Helvetica, Arial, sans-serif";
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const state = {
+    n: 6, seeds: 4, rule: "basic", form: "normal", stoneMode: "auto", fmt: "text", pane: "play",
+    pits: [], turn: 0, extra: false, extraCount: 0, last: -1, moves: [], history: [], busy: false
+  };
+  const SIDE = ["下段", "上段"];
+
+  /* ================= ルール ================= */
+  function bottomStore(n) { return n + 1; }
+  function topStore(n) { return 2 * n + 2; }
+  function cells(n) { return 2 * n + 2; }
+  function isPocket(i, n) { return i !== bottomStore(n) && i !== topStore(n); }
+
+  // 全ポケット＋両ストアに撒く（スキップなし）
+  function sowPath(from, pits, n) {
+    const total = cells(n);
+    let hand = pits[from - 1], cur = from;
+    const path = [];
+    while (hand > 0) { cur = cur % total + 1; path.push(cur); hand--; }
+    return path;
+  }
+  // 連続着手: 自分のストアで終わったときのみ（不偏では両ストア）
+  function extraTurn(end, turn, rule, n) {
+    if (rule === "impartial") return end === bottomStore(n) || end === topStore(n);
+    return end === (turn === 0 ? bottomStore(n) : topStore(n));
+  }
+  function legalIn(i, v) {
+    if (!isPocket(i, v.n) || v.pits[i - 1] <= 0) return false;
+    if (v.rule === "impartial") return true;
+    return v.turn === 0 ? (i >= 1 && i <= v.n) : (i >= v.n + 2 && i <= 2 * v.n + 1);
+  }
+  function hasLegal(v) {
+    for (let i = 1; i <= cells(v.n); i++) if (legalIn(i, v)) return true;
+    return false;
+  }
+  // 着手できなくなった側 stuck に対する勝者（正規形=負け / 逆形=勝ち）
+  function winnerAgainst(stuck, form) { return form === "misere" ? stuck : 1 - stuck; }
+
+  // 1手＝連続着手をすべて含む一連の着手。取りうる後続局面を列挙する。
+  function successors(v, maxLeaves) {
+    const limit = maxLeaves || 240;
+    const map = new Map();
+    let truncated = false, lines = 0;
+    function push(pits, turn, chain, extras, last, stuck) {
+      const key = pits.join(",") + "|" + turn;
+      lines++;
+      const hit = map.get(key);
+      if (hit) { hit.ways++; if (chain.length < hit.chain.length) { hit.chain = chain; hit.extras = extras; hit.last = last; } return; }
+      map.set(key, { pits: pits, turn: turn, chain: chain, extras: extras, last: last, stuck: stuck, ways: 1 });
+    }
+    function walk(pits, turn, chain, extras) {
+      if (map.size >= limit) { truncated = true; return; }
+      for (let i = 1; i <= cells(v.n); i++) {
+        if (!legalIn(i, { n: v.n, pits: pits, turn: turn, rule: v.rule })) continue;
+        const np = pits.slice();
+        const path = sowPath(i, np, v.n);
+        np[i - 1] = 0;
+        for (const c of path) np[c - 1]++;
+        const end = path[path.length - 1];
+        const chain2 = chain.concat([i]);
+        if (extraTurn(end, turn, v.rule, v.n)) {
+          // 連続着手。ただしここで着手できなければ、その時点で手番側が着手不能＝終局。
+          if (hasLegal({ n: v.n, pits: np, turn: turn, rule: v.rule })) walk(np, turn, chain2, extras + 1);
+          else push(np, turn, chain2, extras + 1, end, turn);
+        } else {
+          const nt = 1 - turn;
+          const stuck = hasLegal({ n: v.n, pits: np, turn: nt, rule: v.rule }) ? -1 : nt;
+          push(np, nt, chain2, extras, end, stuck);
+        }
+        if (map.size >= limit) { truncated = true; return; }
+      }
+    }
+    walk(v.pits.slice(), v.turn, [], 0);
+    return { list: Array.from(map.values()), truncated: truncated, lines: lines };
+  }
+
+  /* ================= レイアウト ================= */
+  function layout(n) {
+    const pitsW = G.pitStep * (n - 1) + G.pitD;
+    const rightStoreX = G.firstPitX + pitsW + G.storeGap;
+    const width = rightStoreX + G.storeW + G.margin;
+    const pitRight = G.firstPitX + pitsW;
+    let ax1 = pitRight - 15.62, ax2 = G.firstPitX + 40;
+    if (ax1 - ax2 < 70) { const mid = (G.firstPitX + pitRight) / 2; ax1 = mid + 35; ax2 = mid - 35; }
+    return { n: n, width: width, height: G.pageH, bandX: G.bandInset, bandW: width - G.bandInset * 2,
+             rightStoreX: rightStoreX, leftStoreX: G.leftStoreX, pitRight: pitRight, ax1: ax1, ax2: ax2 };
+  }
+  function cellGeom(i, L) {
+    const n = L.n;
+    if (i >= 1 && i <= n) return { kind: "pocket", side: "bottom", x: G.firstPitX + (i - 1) * G.pitStep, y: G.botPitY };
+    if (i === n + 1) return { kind: "store", side: "bottom", x: L.rightStoreX, y: G.storeY };
+    if (i <= 2 * n + 1) { const k = i - (n + 1); return { kind: "pocket", side: "top", x: G.firstPitX + (n - k) * G.pitStep, y: G.topPitY }; }
+    return { kind: "store", side: "top", x: L.leftStoreX, y: G.storeY };
+  }
+
+  /* ================= 石の配置 ================= */
+  function stoneLayout(k) {
+    if (k <= 0) return [];
+    const c = Math.ceil(Math.sqrt(k)), r = Math.ceil(k / c);
+    const d = Math.min(G.stoneMax, G.boxW / (c + G.gapX * (c - 1)), G.boxH / (r + G.gapY * (r - 1)));
+    const totalH = r * d + G.gapY * d * (r - 1);
+    const y0 = G.boxCY - totalH / 2;
+    const base = Math.floor(k / r), rem = k % r;
+    const out = [];
+    for (let row = 0; row < r; row++) {
+      const inRow = base + (row < rem ? 1 : 0);
+      const totalW = inRow * d + G.gapX * d * (inRow - 1);
+      const x0 = G.boxCX - totalW / 2;
+      for (let j = 0; j < inRow; j++) out.push({ x: x0 + j * d * (1 + G.gapX), y: y0 + row * d * (1 + G.gapY), d: d });
+    }
+    return out;
+  }
+  function useStones(count, mode) {
+    if (mode === "count") return false;
+    if (mode === "stones") return true;
+    return count <= 30;
+  }
+
+  /* ================= SVG ================= */
+  function el(name, attrs) {
+    const e = document.createElementNS(SVG_NS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  function r(v) { return Math.round(v * 100) / 100; }
+  function textEl(x, y, str, size, anchor, fill, weight) {
+    const t = el("text", { x: r(x), y: r(y), "font-family": BOARD_FONT, "font-size": size, "text-anchor": anchor, fill: fill });
+    if (weight) t.setAttribute("font-weight", weight);
+    t.textContent = str;
+    return t;
+  }
+  function arrow(parent, x1, y1, x2, y2, color) {
+    const head = 24, half = 15;
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len, bx = x2 - ux * head, by = y2 - uy * head;
+    parent.appendChild(el("line", { x1: r(x1), y1: r(y1), x2: r(bx), y2: r(by), stroke: color, "stroke-width": 10 }));
+    parent.appendChild(el("polygon", {
+      points: [r(x2) + "," + r(y2), r(bx - uy * half) + "," + r(by + ux * half), r(bx + uy * half) + "," + r(by - ux * half)].join(" "),
+      fill: color }));
+  }
+
+  function styleOf(i, v) {
+    const L = layout(v.n), g = cellGeom(i, L);
+    const impartial = v.rule === "impartial";
+    if (g.kind === "store") {
+      const mine = impartial || (v.turn === 0 ? i === bottomStore(v.n) : i === topStore(v.n));
+      if (mine) return { fill: C.liveFill, stroke: C.liveStroke, sw: C.liveStoreSW, opacity: 1 };
+      return { fill: g.side === "top" ? C.storeTop : C.storeBottom, stroke: C.storeStroke, sw: C.storeSW, opacity: 1 };
+    }
+    const own = impartial || (v.turn === 0 ? g.side === "bottom" : g.side === "top");
+    if (own) return { fill: C.liveFill, stroke: C.liveStroke, sw: C.liveSW, opacity: 1 };
+    return { fill: C.pitFill, stroke: C.pitStroke, sw: C.pitSW, opacity: C.dim };
+  }
+
+  // v: {n, pits, turn, last, rule, stoneMode}   opts: {interactive, caption:{text, alert}}
+  function buildSVG(v, opts) {
+    opts = opts || {};
+    const cap = opts.caption || null;
+    const L = layout(v.n);
+    const impartial = v.rule === "impartial";
+    const H = G.pageH + (cap ? G.capH : 0);
+    const svg = el("svg", { xmlns: SVG_NS, viewBox: "0 0 " + r(L.width) + " " + r(H), width: r(L.width), height: r(H) });
+
+    svg.appendChild(el("rect", { x: 0, y: 0, width: r(L.width), height: r(H), fill: "#FFFFFF" }));
+    svg.appendChild(el("rect", { x: L.bandX, y: G.bandY1, width: r(L.bandW), height: G.bandH, fill: impartial ? C.bandImpartial : C.bandTop }));
+    svg.appendChild(el("rect", { x: L.bandX, y: G.bandY2, width: r(L.bandW), height: G.bandH, fill: impartial ? C.bandImpartial : C.bandBottom }));
+
+    arrow(svg, L.ax2, G.pageH - 31.25, L.ax1, G.pageH - 31.25, C.arrow);
+    arrow(svg, L.width - 25, 287.5, L.width - 25, 87.5, C.arrow);
+    arrow(svg, L.ax1, 31.25, L.ax2, 31.25, C.arrow);
+    arrow(svg, 25, 87.5, 25, 287.5, C.arrow);
+
+    for (let i = 1; i <= cells(v.n); i++) {
+      const g = cellGeom(i, L), st = styleOf(i, v), count = v.pits[i - 1];
+      const group = el("g", {});
+      if (st.opacity !== 1) group.setAttribute("opacity", st.opacity);
+      const body = el("g", { class: "body" });
+      group.appendChild(body);
+
+      if (g.kind === "store") {
+        body.appendChild(el("rect", { x: r(g.x), y: r(g.y), width: G.storeW, height: G.storeH, fill: st.fill, stroke: st.stroke, "stroke-width": st.sw }));
+        body.appendChild(textEl(g.x + G.storePad, g.y + G.storePad + G.storeFS * 0.8, String(i), G.storeFS, "start", C.text));
+        body.appendChild(textEl(g.x + G.storeW / 2, g.y + G.storeH * 0.8, String(count), 36, "middle", C.text, 600));
+        if (i === v.last) body.appendChild(el("rect", { x: r(g.x - 7), y: r(g.y - 7), width: G.storeW + 14, height: G.storeH + 14, fill: "none", stroke: C.mark, "stroke-width": 4 }));
+      } else {
+        body.appendChild(el("circle", { cx: r(g.x + G.pitD / 2), cy: r(g.y + G.pitD / 2), r: r(G.pitD / 2), fill: st.fill, stroke: st.stroke, "stroke-width": st.sw }));
+        body.appendChild(textEl(g.x + G.labelDX + G.labelW / 2, g.y + G.labelDY + G.labelH * 0.76, String(i), G.labelFS, "middle", C.text));
+        if (useStones(count, v.stoneMode)) {
+          for (const s of stoneLayout(count)) body.appendChild(el("circle", { cx: r(g.x + s.x + s.d / 2), cy: r(g.y + s.y + s.d / 2), r: r(s.d / 2), fill: C.stone, stroke: C.stone, "stroke-width": 1 }));
+        } else {
+          body.appendChild(textEl(g.x + G.boxCX, g.y + G.boxCY + 16, String(count), 44, "middle", C.text, 600));
+        }
+        if (i === v.last) body.appendChild(el("circle", { cx: r(g.x + G.pitD / 2), cy: r(g.y + G.pitD / 2), r: r(G.pitD / 2 + 6), fill: "none", stroke: C.mark, "stroke-width": 4 }));
+        if (opts.interactive) {
+          const legal = legalIn(i, v) && !state.busy;
+          group.setAttribute("class", "pocket" + (legal ? "" : " disabled"));
+          group.appendChild(el("circle", { class: "hit", cx: r(g.x + G.pitD / 2), cy: r(g.y + G.pitD / 2), r: r(G.pitD / 2) }));
+          if (legal) {
+            group.setAttribute("tabindex", "0");
+            group.setAttribute("role", "button");
+            group.setAttribute("aria-label", "ポケット" + i + " 石" + count + "個");
+            group.addEventListener("click", function () { play(i); });
+            group.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); play(i); } });
+          }
+        }
+      }
+      svg.appendChild(group);
+    }
+
+    if (cap) {
+      const y = G.pageH;
+      svg.appendChild(el("rect", { x: 0, y: y, width: r(L.width), height: G.capH, fill: C.capBg }));
+      svg.appendChild(el("line", { x1: 0, y1: y + 0.5, x2: r(L.width), y2: y + 0.5, stroke: C.capLine, "stroke-width": 2 }));
+      svg.appendChild(textEl(26, y + 42, cap.text, 30, "start", C.arrow, 600));
+      if (cap.alert) {
+        const w = 250, h = 42, x = L.width - w - 26;
+        svg.appendChild(el("rect", { x: r(x), y: y + 10, width: w, height: h, rx: 21, fill: C.alert }));
+        svg.appendChild(textEl(x + w / 2, y + 40, "連続着手!", 27, "middle", "#FFFFFF", 700));
+      }
+    }
+    return svg;
+  }
+
+  function viewOf(over) {
+    const v = { n: state.n, pits: state.pits, turn: state.turn, last: state.last, rule: state.rule, stoneMode: state.stoneMode };
+    if (over) for (const k in over) v[k] = over[k];
+    return v;
+  }
+
+  /* ================= 着手 ================= */
+  function play(from) {
+    if (state.busy || !legalIn(from, viewOf())) return;
+    const path = sowPath(from, state.pits, state.n);
+    state.history.push({ pits: state.pits.slice(), turn: state.turn, extra: state.extra, extraCount: state.extraCount, last: state.last, moves: state.moves.slice() });
+    state.moves.push(from);
+    state.pits[from - 1] = 0;
+    state.last = from;
+    const finish = function () {
+      const end = path[path.length - 1];
+      state.last = end;
+      const ex = extraTurn(end, state.turn, state.rule, state.n);
+      state.extra = ex;
+      state.extraCount = ex ? state.extraCount + 1 : 0;
+      if (!ex) state.turn = 1 - state.turn;
+      state.busy = false;
+      render(); setMsg("");
+    };
+    if (reduceMotion || path.length > 60) {
+      for (const c of path) state.pits[c - 1]++;
+      finish(); return;
+    }
+    state.busy = true;
+    render();
+    let k = 0;
+    const step = function () {
+      state.pits[path[k] - 1]++;
+      state.last = path[k];
+      k++;
+      render();
+      if (k < path.length) setTimeout(step, Math.max(45, 260 / Math.sqrt(path.length + 1)));
+      else finish();
+    };
+    setTimeout(step, 60);
+  }
+
+  function undo() {
+    const h = state.history.pop();
+    if (!h) return;
+    state.pits = h.pits; state.turn = h.turn; state.extra = h.extra;
+    state.extraCount = h.extraCount || 0; state.last = h.last; state.moves = h.moves;
+    render(); setMsg("");
+  }
+
+  /* ================= 書き出し（テキスト系） ================= */
+  function oneLine() { return state.pits.join(" "); }
+
+  function toText() {
+    const n = state.n;
+    const lines = [
+      "# mancala  n=" + n + "  seeds=" + state.seeds + "  rule=" + state.rule + "  form=" + state.form,
+      "# 1.." + (2 * n + 2) + " の順: 1.." + n + " = 下段ポケット, " + (n + 1) + " = 下段ストア, " +
+        (n + 2) + ".." + (2 * n + 1) + " = 上段ポケット, " + (2 * n + 2) + " = 上段ストア",
+      oneLine(), "",
+      "手番       : " + SIDE[state.turn],
+      "連続着手   : " + (state.extraCount > 0 ? state.extraCount + " 回" : "OFF"),
+      "最後の石   : " + (state.last > 0 ? String(state.last) : "-"),
+      "石の合計   : " + state.pits.reduce(function (a, b) { return a + b; }, 0),
+      "手順       : " + (state.moves.length ? state.moves.join(" ") : "-")
+    ];
+    if (!hasLegal(viewOf())) {
+      lines.push("終局       : " + SIDE[state.turn] + "が着手不能 → " +
+        SIDE[winnerAgainst(state.turn, state.form)] + "の勝ち（" + (state.form === "misere" ? "逆形" : "正規形") + "）");
+    }
+    if (n === 6) {
+      lines.push("", "# Awari DB 順（pits[0..11]、手番側から反時計回り）",
+        state.pits.slice(0, 6).concat(state.pits.slice(7, 13)).join(" "));
+    }
+    return lines.join("\n");
+  }
+
+  function svgSource() {
+    const clone = buildSVG(viewOf(), {});
+    clone.setAttribute("xmlns", SVG_NS);
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone).replace(/><(?!\/)/g, ">\n<");
+  }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+  function toDrawio() {
+    const v = viewOf(), L = layout(v.n), n = v.n, impartial = v.rule === "impartial";
+    const out = [];
+    function vertex(id, style, value, x, y, w, h) {
+      out.push('        <mxCell id="' + id + '" value="' + esc(value) + '" style="' + style + '" vertex="1" parent="1">\n' +
+        '          <mxGeometry x="' + r(x) + '" y="' + r(y) + '" width="' + r(w) + '" height="' + r(h) + '" as="geometry" />\n        </mxCell>');
+    }
+    function edge(id, style, x1, y1, x2, y2) {
+      out.push('        <mxCell id="' + id + '" value="" style="' + style + '" edge="1" parent="1">\n' +
+        '          <mxGeometry relative="1" as="geometry">\n' +
+        '            <mxPoint x="' + r(x1) + '" y="' + r(y1) + '" as="sourcePoint" />\n' +
+        '            <mxPoint x="' + r(x2) + '" y="' + r(y2) + '" as="targetPoint" />\n' +
+        '          </mxGeometry>\n        </mxCell>');
+    }
+    vertex("bandTop", "fillColor=" + (impartial ? C.bandImpartial : C.bandTop) + ";strokeColor=none;rounded=0;", "", L.bandX, G.bandY1, L.bandW, G.bandH);
+    vertex("bandBottom", "fillColor=" + (impartial ? C.bandImpartial : C.bandBottom) + ";strokeColor=none;rounded=0;", "", L.bandX, G.bandY2, L.bandW, G.bandH);
+    const es = "html=1;strokeColor=" + C.arrow + ";strokeWidth=10;endArrow=block;endFill=1;rounded=0;";
+    edge("routeBottom", es, L.ax2, G.pageH - 31.25, L.ax1, G.pageH - 31.25);
+    edge("routeRight", es, L.width - 25, 287.5, L.width - 25, 87.5);
+    edge("routeTop", es, L.ax1, 31.25, L.ax2, 31.25);
+    edge("routeLeft", es, 25, 87.5, 25, 287.5);
+    for (let i = 1; i <= cells(n); i++) {
+      const g = cellGeom(i, L), st = styleOf(i, v), count = v.pits[i - 1];
+      const op = st.opacity !== 1 ? "opacity=" + Math.round(st.opacity * 100) + ";" : "";
+      if (g.kind === "store") {
+        vertex("s" + i, "fillColor=" + st.fill + ";strokeColor=" + st.stroke + ";strokeWidth=" + st.sw +
+          ";rounded=0;" + op, "", g.x, g.y, G.storeW, G.storeH);
+        vertex("s" + i + "-label", "text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=" + G.labelFS + ";" + op,
+          String(i), g.x + G.labelDX, g.y + G.labelDY, G.labelW, G.labelH);
+        vertex("s" + i + "-count", "text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=36;fontStyle=1;" + op,
+          String(count), g.x, g.y + G.storeH * 0.48, G.storeW, 36);
+      } else {
+        vertex("p" + i, "ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=" + st.fill + ";strokeColor=" + st.stroke + ";strokeWidth=" + st.sw + ";" + op, "", g.x, g.y, G.pitD, G.pitD);
+        vertex("p" + i + "-label", "text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=" + G.labelFS + ";" + op,
+          String(i), g.x + G.labelDX, g.y + G.labelDY, G.labelW, G.labelH);
+        if (useStones(count, v.stoneMode)) {
+          const stn = stoneLayout(count);
+          for (let j = 0; j < stn.length; j++) vertex("p" + i + "-stone-" + (j + 1),
+            "ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=" + C.stone + ";strokeColor=" + C.stone + ";strokeWidth=1;" + op,
+            "", g.x + stn[j].x, g.y + stn[j].y, stn[j].d, stn[j].d);
+        } else {
+          vertex("p" + i + "-count", "text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontSize=44;fontStyle=1;" + op,
+            String(count), g.x + G.boxCX - 30, g.y + G.boxCY - 22, 60, 44);
+        }
+      }
+    }
+    return '<mxfile host="drawio">\n  <diagram id="mancala-n' + n + '" name="Page-1">\n' +
+      '    <mxGraphModel dx="' + r(L.width) + '" dy="' + G.pageH + '" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="' +
+      r(L.width) + '" pageHeight="' + G.pageH + '" background="#FFFFFF">\n      <root>\n' +
+      '        <mxCell id="0" />\n        <mxCell id="1" parent="0" />\n' + out.join("\n") +
+      '\n      </root>\n    </mxGraphModel>\n  </diagram>\n</mxfile>\n';
+  }
+
+  /* ================= ラスタライズ ================= */
+  function svgToImage(svgEl) {
+    const clone = svgEl.cloneNode(true);
+    clone.setAttribute("xmlns", SVG_NS);
+    const src = '<?xml version="1.0" encoding="UTF-8"?>' + new XMLSerializer().serializeToString(clone);
+    const url = URL.createObjectURL(new Blob([src], { type: "image/svg+xml;charset=utf-8" }));
+    return new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () { resolve({ img: img, url: url }); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("svg load failed")); };
+      img.src = url;
+    });
+  }
+  async function rasterize(svgEl, w, h) {
+    const got = await svgToImage(svgEl);
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(w); cv.height = Math.round(h);
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(got.img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(got.url);
+    return ctx.getImageData(0, 0, cv.width, cv.height);
+  }
+  function download(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 6000);
+  }
+
+  /* ================= 減色（メディアンカット） ================= */
+  function quantize(hist, maxColors) {
+    const all = [];
+    hist.forEach(function (cnt, key) { all.push({ r: (key >> 16) & 255, g: (key >> 8) & 255, b: key & 255, c: cnt }); });
+    if (all.length <= maxColors) return all.map(function (e) { return [e.r, e.g, e.b]; });
+    let boxes = [all];
+    const CH = ["r", "g", "b"];
+    function spread(box) {
+      let best = -1, ch = "r";
+      for (const k of CH) {
+        let lo = 255, hi = 0;
+        for (const e of box) { if (e[k] < lo) lo = e[k]; if (e[k] > hi) hi = e[k]; }
+        if (hi - lo > best) { best = hi - lo; ch = k; }
+      }
+      return { range: best, ch: ch };
+    }
+    while (boxes.length < maxColors) {
+      let bi = -1, best = -1;
+      for (let i = 0; i < boxes.length; i++) {
+        if (boxes[i].length < 2) continue;
+        const sp = spread(boxes[i]);
+        if (sp.range > best) { best = sp.range; bi = i; }
+      }
+      if (bi < 0 || best <= 0) break;
+      const box = boxes[bi], sp = spread(box), ch = sp.ch;
+      box.sort(function (a, b) { return a[ch] - b[ch]; });
+      let total = 0; for (const e of box) total += e.c;
+      // 画素数の中央値で分割。cut は 1..box.length-1 に必ず収める（空の箱を作らない）
+      let acc = 0, cut = box.length - 1;
+      for (let i = 0; i < box.length - 1; i++) {
+        acc += box[i].c;
+        if (acc >= total / 2) { cut = i + 1; break; }
+      }
+      boxes.splice(bi, 1, box.slice(0, cut), box.slice(cut));
+    }
+    return boxes.filter(function (box) { return box.length > 0; }).map(function (box) {
+      let sr = 0, sg = 0, sb = 0, sc = 0;
+      for (const e of box) { sr += e.r * e.c; sg += e.g * e.c; sb += e.b * e.c; sc += e.c; }
+      return [Math.round(sr / sc), Math.round(sg / sc), Math.round(sb / sc)];
+    });
+  }
+
+  function indexFrames(frames, palette) {
+    const cache = new Map();
+    const out = [];
+    for (const data of frames) {
+      const px = data.data, n = data.width * data.height;
+      const idx = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const key = (px[i * 4] << 16) | (px[i * 4 + 1] << 8) | px[i * 4 + 2];
+        let v = cache.get(key);
+        if (v === undefined) {
+          const cr = (key >> 16) & 255, cg = (key >> 8) & 255, cb = key & 255;
+          let bd = Infinity, bi = 0;
+          for (let p = 0; p < palette.length; p++) {
+            const dr = cr - palette[p][0], dg = cg - palette[p][1], db = cb - palette[p][2];
+            const d = dr * dr + dg * dg + db * db;
+            if (d < bd) { bd = d; bi = p; }
+          }
+          v = bi; cache.set(key, v);
+        }
+        idx[i] = v;
+      }
+      out.push(idx);
+    }
+    return out;
+  }
+
+  /* ================= GIF エンコーダ ================= */
+  function lzwEncode(indices, minCodeSize) {
+    const out = [];
+    let cur = 0, curBits = 0;
+    function emit(code, size) {
+      cur |= code << curBits; curBits += size;
+      while (curBits >= 8) { out.push(cur & 255); cur >>= 8; curBits -= 8; }
+    }
+    const CLEAR = 1 << minCodeSize, EOI = CLEAR + 1;
+    let size = minCodeSize + 1, next = EOI + 1;
+    let dict = new Map();
+    emit(CLEAR, size);
+    let prefix = indices[0];
+    for (let i = 1; i < indices.length; i++) {
+      const k = indices[i], key = prefix * 4096 + k;
+      const found = dict.get(key);
+      if (found !== undefined) { prefix = found; continue; }
+      emit(prefix, size);
+      // 次に割り当てる符号が現在のビット幅に収まらなくなったら広げる（GIF/compress と同じ順序）
+      if (next > (1 << size) - 1 && size < 12) size++;
+      if (next < 4096) {
+        dict.set(key, next); next++;
+      } else {
+        emit(CLEAR, size);
+        dict = new Map(); next = EOI + 1; size = minCodeSize + 1;
+      }
+      prefix = k;
+    }
+    emit(prefix, size);
+    if (next > (1 << size) - 1 && size < 12) size++;
+    emit(EOI, size);
+    if (curBits > 0) out.push(cur & 255);
+    return out;
+  }
+
+  function buildGIF(width, height, palette, indexed, delays) {
+    const b = [];
+    function byte(v) { b.push(v & 255); }
+    function short(v) { b.push(v & 255, (v >> 8) & 255); }
+    function str(s) { for (let i = 0; i < s.length; i++) b.push(s.charCodeAt(i)); }
+
+    str("GIF89a");
+    short(width); short(height);
+    byte(0xF7);            // GCT あり / 色深度8 / GCT サイズ 256
+    byte(0); byte(0);
+    for (let i = 0; i < 256; i++) {
+      const c = palette[i] || [0, 0, 0];
+      byte(c[0]); byte(c[1]); byte(c[2]);
+    }
+    // ループ（無限）
+    byte(0x21); byte(0xFF); byte(11); str("NETSCAPE2.0"); byte(3); byte(1); short(0); byte(0);
+
+    for (let f = 0; f < indexed.length; f++) {
+      byte(0x21); byte(0xF9); byte(4);
+      byte(0x04);                    // disposal = 1（残す）
+      short(Math.max(2, delays[f]));  // 1/100 秒
+      byte(0); byte(0);
+      byte(0x2C); short(0); short(0); short(width); short(height); byte(0);
+      byte(8);
+      const data = lzwEncode(indexed[f], 8);
+      for (let i = 0; i < data.length; i += 255) {
+        const chunk = data.slice(i, i + 255);
+        byte(chunk.length);
+        for (const v of chunk) byte(v);
+      }
+      byte(0);
+    }
+    byte(0x3B);
+    return new Blob([new Uint8Array(b)], { type: "image/gif" });
+  }
+
+  async function makeGIF(frameSpecs, name) {
+    const L = layout(state.n);
+    const scale = Math.min(1, 780 / L.width);
+    const w = Math.round(L.width * scale), h = Math.round((G.pageH + G.capH) * scale);
+    const datas = [], delays = [];
+    for (let i = 0; i < frameSpecs.length; i++) {
+      const fs = frameSpecs[i];
+      const svg = buildSVG(fs.view, { caption: fs.caption });
+      datas.push(await rasterize(svg, w, h));
+      delays.push(fs.delay);
+      if (i % 4 === 0) setMsg("GIF を生成中… " + (i + 1) + " / " + frameSpecs.length, "busy");
+    }
+    const hist = new Map();
+    for (const d of datas) {
+      const px = d.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const key = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
+        hist.set(key, (hist.get(key) || 0) + 1);
+      }
+    }
+    setMsg("GIF を書き出し中…", "busy");
+    const palette = quantize(hist, 256);
+    const indexed = indexFrames(datas, palette);
+    const blob = buildGIF(w, h, palette, indexed, delays);
+    download(blob, name);
+    return blob.size;
+  }
+
+  // 各着手の直後の状態（1 始まり）
+  function afterStates() {
+    const out = [null];
+    for (let m = 1; m < state.moves.length; m++) out.push(state.history[m]);
+    out.push({ pits: state.pits, turn: state.turn, extra: state.extra, extraCount: state.extraCount, last: state.last });
+    return out;
+  }
+  // 連続着手をまとめた「1手」の区切り
+  function turnGroups() {
+    const after = afterStates(), k = state.moves.length, groups = [];
+    let start = 1;
+    for (let m = 1; m <= k; m++) {
+      if (m === k || !after[m].extra) {
+        groups.push({ from: start, to: m, before: state.history[start - 1], end: after[m],
+          chain: state.moves.slice(start - 1, m), extras: m - start });
+        start = m + 1;
+      }
+    }
+    return groups;
+  }
+
+  async function exportGameGIF() {
+    if (state.moves.length === 0) { setMsg("まだ着手がありません。ポケットをクリックしてから書き出してください。", "err"); return; }
+    const delay = Number(document.getElementById("gifDelay").value);
+    const groups = turnGroups();
+    const first = state.history[0];
+    const specs = [{
+      view: viewOf({ pits: first.pits, turn: first.turn, last: -1 }),
+      caption: { text: "開始局面  n=" + state.n + "  石 " + state.seeds + "  " + (state.form === "misere" ? "逆形" : "正規形"), alert: false },
+      delay: Math.round(delay * 2.2)
+    }];
+    groups.forEach(function (g, i) {
+      const stuck = !hasLegal(viewOf({ pits: g.end.pits, turn: g.end.turn }));
+      const tail = stuck
+        ? "終局 → " + SIDE[winnerAgainst(g.end.turn, state.form)] + "の勝ち"
+        : "次は" + SIDE[g.end.turn];
+      specs.push({
+        view: viewOf({ pits: g.end.pits, turn: g.end.turn, last: g.end.last }),
+        caption: {
+          text: (i + 1) + "手目  ポケット " + g.chain.join(" → ") +
+            (g.extras > 0 ? "（連続着手 " + g.extras + " 回）" : "") + "  " + tail,
+          alert: g.extras > 0
+        },
+        delay: (i === groups.length - 1) ? Math.round(delay * 2.2) : delay
+      });
+    });
+    await runExport(function () { return makeGIF(specs, "mancala-game-n" + state.n + "-" + groups.length + "turns.gif"); });
+  }
+
+  // 直前の「1手」＝連続着手をすべて含む一連の着手をすべてのコマで書き出す
+  async function exportMoveGIF() {
+    if (state.moves.length === 0) { setMsg("まだ着手がありません。ポケットをクリックしてから書き出してください。", "err"); return; }
+    const delay = Number(document.getElementById("gifDelay").value);
+    const groups = turnGroups();
+    const g = groups[groups.length - 1];
+    const turn = g.before.turn;
+    const pits = g.before.pits.slice();
+    const specs = [];
+    for (let mi = 0; mi < g.chain.length; mi++) {
+      const from = g.chain[mi];
+      const label = g.chain.length > 1 ? "（" + (mi + 1) + " / " + g.chain.length + " 手）" : "";
+      specs.push({
+        view: viewOf({ pits: pits.slice(), turn: turn, last: from }),
+        caption: { text: "着手: ポケット " + from + "（石 " + pits[from - 1] + " 個）" + label, alert: false },
+        delay: Math.round(delay * 2.0)
+      });
+      const path = sowPath(from, pits, state.n);
+      pits[from - 1] = 0;
+      for (let i = 0; i < path.length; i++) {
+        pits[path[i] - 1]++;
+        const isLast = i === path.length - 1;
+        const ex = isLast && extraTurn(path[i], turn, state.rule, state.n);
+        specs.push({
+          view: viewOf({ pits: pits.slice(), turn: turn, last: path[i] }),
+          caption: {
+            text: (i + 1) + " / " + path.length + " 個目 → " + path[i] + " 番" +
+              (ex ? "（ストア）→ 連続着手 " + (mi + 1) + " 回目" : ""),
+            alert: ex
+          },
+          delay: isLast ? Math.round(delay * 1.6) : delay
+        });
+      }
+    }
+    const endView = viewOf({ pits: pits.slice(), turn: g.end.turn, last: g.end.last });
+    const stuck = !hasLegal(endView);
+    specs.push({
+      view: endView,
+      caption: {
+        text: (g.extras > 0 ? "連続着手 " + g.extras + " 回を含む 1 手が終了  " : "1 手が終了  ") +
+          (stuck ? "→ " + SIDE[g.end.turn] + "は着手できません（" + SIDE[winnerAgainst(g.end.turn, state.form)] + "の勝ち）"
+                 : "→ 手番は" + SIDE[g.end.turn]),
+        alert: g.extras > 0
+      },
+      delay: Math.round(delay * 3.2)
+    });
+    await runExport(function () { return makeGIF(specs, "mancala-turn-n" + state.n + "-" + g.chain.join("_") + ".gif"); });
+  }
+
+  async function runExport(fn) {
+    const btns = [pngBtn, gifGameBtn, gifMoveBtn];
+    btns.forEach(function (b) { b.disabled = true; });
+    try {
+      const size = await fn();
+      setMsg("GIF を保存しました（" + Math.round(size / 1024) + " KB）。", "ok");
+    } catch (e) {
+      setMsg("GIF の生成に失敗しました: " + e.message, "err");
+    } finally {
+      btns.forEach(function (b) { b.disabled = false; });
+    }
+  }
+
+  async function savePNGOf(view, name) {
+    const L = layout(view.n);
+    try {
+      const data = await rasterize(buildSVG(view, {}), L.width * 2, G.pageH * 2);
+      const cv = document.createElement("canvas");
+      cv.width = data.width; cv.height = data.height;
+      cv.getContext("2d").putImageData(data, 0, 0);
+      cv.toBlob(function (b) {
+        if (!b) { setMsg("PNG の生成に失敗しました。", "err"); return; }
+        download(b, name);
+        setMsg("PNG を保存しました（" + name + "）。", "ok");
+      }, "image/png");
+    } catch (e) {
+      setMsg("PNG の生成に失敗しました: " + e.message, "err");
+    }
+  }
+  function savePNG() {
+    return savePNGOf(viewOf(), "mancala-n" + state.n + "-" + state.pits.join("-") + ".png");
+  }
+
+  /* ================= 画面 ================= */
+  const stage = document.getElementById("stage");
+  const source = document.getElementById("source");
+  const analysisEl = document.getElementById("analysis");
+  const verdict = document.getElementById("verdict");
+  const vWinner = document.getElementById("vWinner");
+  const vWhy = document.getElementById("vWhy");
+  let analysisText = "";
+  const readout = document.getElementById("readout");
+  const hint = document.getElementById("hint");
+  const posInput = document.getElementById("posInput");
+  const loadMsg = document.getElementById("loadMsg");
+  const turnBadge = document.getElementById("turnBadge");
+  const turnText = document.getElementById("turnText");
+  const extraBadge = document.getElementById("extraBadge");
+  const extraText = document.getElementById("extraText");
+  const stateNote = document.getElementById("stateNote");
+  const undoBtn = document.getElementById("undoBtn");
+  const pngBtn = document.getElementById("pngBtn");
+  const gifGameBtn = document.getElementById("gifGameBtn");
+  const gifMoveBtn = document.getElementById("gifMoveBtn");
+  let currentSource = "";
+
+  const HINTS = {
+    text: "1行表記は <code>1</code> 番から <code>2n+2</code> 番までを空白区切りで並べたものです。上の入力欄にそのまま貼り戻せます。",
+    svg: "コピーして <code>.svg</code> として保存すると、そのまま図として使えます。",
+    drawio: "コピーして <code>.drawio</code> として保存し、draw.io で開けば手直しできます。",
+    analysis: "連続着手はまとめて 1 手として数えます。「コピー」で一覧をテキストとして取り出せます。"
+  };
+
+  function setMsg(msg, kind) {
+    loadMsg.textContent = msg || "";
+    loadMsg.className = "msg" + (kind ? " " + kind : "");
+    posInput.classList.toggle("bad", kind === "err");
+  }
+
+  function render() {
+    const v = viewOf();
+    stage.replaceChildren(buildSVG(v, { interactive: true }));
+
+    turnBadge.dataset.side = state.turn === 0 ? "bottom" : "top";
+    turnText.textContent = SIDE[state.turn];
+    extraBadge.className = "badge extra " + (state.extra ? "on" : "off");
+    extraText.textContent = state.extraCount > 0 ? state.extraCount + " 回" : "OFF";
+    undoBtn.disabled = state.history.length === 0;
+    gifGameBtn.disabled = state.moves.length === 0;
+    gifMoveBtn.disabled = state.moves.length === 0;
+
+    const over = !hasLegal(v);
+    verdict.hidden = !over;
+    if (over) {
+      const win = winnerAgainst(state.turn, state.form);
+      verdict.dataset.side = win === 0 ? "bottom" : "top";
+      vWinner.textContent = SIDE[win] + "の勝ち";
+      vWhy.textContent = SIDE[state.turn] + "が着手できません — " +
+        (state.form === "misere" ? "逆形（着手できない側の勝ち）" : "正規形（着手できない側の負け）") +
+        "。手数 " + state.moves.length + "、石の合計 " + v.pits.reduce(function (a, b) { return a + b; }, 0) + "。";
+      stateNote.textContent = "";
+    } else { stateNote.textContent = ""; }
+    stateNote.className = "note";
+
+    if (document.activeElement !== posInput) posInput.value = oneLine();
+
+    const total = state.pits.reduce(function (a, b) { return a + b; }, 0);
+    const L = layout(state.n);
+    readout.innerHTML =
+      "ポケット <b>" + (2 * state.n) + "</b>（片側 " + state.n + "）&nbsp;&nbsp;ストア <b>2</b>&nbsp;&nbsp;" +
+      "石の合計 <b>" + total + "</b>&nbsp;&nbsp;手数 <b>" + state.moves.length + "</b>&nbsp;&nbsp;" +
+      "図のサイズ <b>" + Math.round(L.width) + "×" + G.pageH + "</b>";
+
+    currentSource = state.fmt === "text" ? toText() : state.fmt === "svg" ? svgSource() : toDrawio();
+    source.textContent = currentSource;
+    hint.innerHTML = HINTS[state.fmt];
+
+    if (state.pane === "analysis") analysisText = renderAnalysis(v);
+  }
+
+  /* ================= 分析モード ================= */
+  function renderAnalysis(v) {
+    analysisEl.replaceChildren();
+    const head = document.createElement("div");
+    head.className = "anahead";
+    analysisEl.appendChild(head);
+
+    if (!hasLegal(v)) {
+      const win = winnerAgainst(state.turn, state.form);
+      head.innerHTML = "<b>後続局面なし</b> " + SIDE[state.turn] + "は着手できません（" +
+        (state.form === "misere" ? "逆形" : "正規形") + " → " + SIDE[win] + "の勝ち）";
+      return "# 後続局面なし: " + SIDE[state.turn] + "が着手不能 → " + SIDE[win] + "の勝ち";
+    }
+
+    const res = successors(v);
+    const list = res.list;
+    list.sort(function (a, b) {
+      if (a.chain[0] !== b.chain[0]) return a.chain[0] - b.chain[0];
+      return a.chain.length - b.chain.length;
+    });
+    head.innerHTML = "現局面 <b>" + v.pits.join(" ") + "</b>&nbsp;&nbsp;手番 <b>" + SIDE[state.turn] +
+      "</b>&nbsp;&nbsp;後続局面 <b>" + list.length + "</b> 通り" +
+      "&nbsp;&nbsp;<span>（連続着手をまとめて 1 手として数えた、着手列 " + res.lines + " 通り" +
+      (res.truncated ? " ／ 上限に達したため打ち切り" : "") + "）</span>";
+
+    const grid = document.createElement("div");
+    grid.className = "succgrid";
+    analysisEl.appendChild(grid);
+
+    const textLines = [
+      "# 後続局面（手番 " + SIDE[state.turn] + " / rule=" + state.rule + " / form=" + state.form + " / n=" + state.n + "）",
+      "# 連続着手はまとめて 1 手。列: 着手列 / 連続着手回数 / 次手番 / 局面",
+      "# 現局面: " + v.pits.join(" ")
+    ];
+
+    list.forEach(function (s, idx) {
+      const card = document.createElement("article");
+      card.className = "succ" + (s.stuck >= 0 ? " terminal" : "");
+
+      const h = document.createElement("div");
+      h.className = "succhead";
+      const seq = document.createElement("span");
+      seq.className = "seq";
+      seq.textContent = s.chain.join(" → ");
+      h.appendChild(seq);
+      const chip = document.createElement("span");
+      chip.className = "chip" + (s.extras > 0 ? " hot" : "");
+      chip.textContent = "連続着手 " + s.extras + " 回";
+      h.appendChild(chip);
+      if (s.ways > 1) {
+        const w = document.createElement("span");
+        w.className = "chip"; w.textContent = "同一局面 " + s.ways + " 通り";
+        h.appendChild(w);
+      }
+      if (s.stuck >= 0) {
+        const e = document.createElement("span");
+        e.className = "chip end";
+        e.textContent = "終局 → " + SIDE[winnerAgainst(s.stuck, state.form)] + "の勝ち";
+        h.appendChild(e);
+      } else {
+        const t = document.createElement("span");
+        t.className = "chip";
+        t.textContent = "次: " + SIDE[s.turn];
+        h.appendChild(t);
+      }
+      card.appendChild(h);
+
+      const view = viewOf({ pits: s.pits, turn: s.turn, last: s.last });
+      const bd = document.createElement("div");
+      bd.className = "succboard";
+      bd.appendChild(buildSVG(view, {}));
+      card.appendChild(bd);
+
+      const foot = document.createElement("div");
+      foot.className = "succfoot";
+      const line = document.createElement("div");
+      line.className = "line";
+      line.textContent = s.pits.join(" ");
+      foot.appendChild(line);
+
+      const png = document.createElement("button");
+      png.textContent = "PNG";
+      png.addEventListener("click", function () {
+        savePNGOf(view, "mancala-n" + state.n + "-succ" + (idx + 1) + "-" + s.chain.join("_") + ".png");
+      });
+      foot.appendChild(png);
+
+      const go = document.createElement("button");
+      go.textContent = "この局面へ";
+      go.addEventListener("click", function () {
+        state.history.push({ pits: state.pits.slice(), turn: state.turn, extra: state.extra, extraCount: state.extraCount, last: state.last, moves: state.moves.slice() });
+        state.pits = s.pits.slice(); state.turn = s.turn; state.last = s.last;
+        state.extra = false; state.extraCount = s.extras;
+        state.moves = state.moves.concat(s.chain);
+        render();
+        setMsg("後続局面へ移動しました（着手列 " + s.chain.join(" → ") + "）。", "ok");
+      });
+      foot.appendChild(go);
+      card.appendChild(foot);
+      grid.appendChild(card);
+
+      textLines.push(s.chain.join(",") + "\t連続着手" + s.extras + "回\t次=" +
+        (s.stuck >= 0 ? "終局(" + SIDE[winnerAgainst(s.stuck, state.form)] + "の勝ち)" : SIDE[s.turn]) + "\t" + s.pits.join(" "));
+    });
+
+    return textLines.join("\n");
+  }
+
+  function initialPits(n, seeds) {
+    const p = new Array(2 * n + 2).fill(0);
+    for (let i = 1; i <= n; i++) p[i - 1] = seeds;
+    for (let i = n + 2; i <= 2 * n + 1; i++) p[i - 1] = seeds;
+    return p;
+  }
+  function resetGame() {
+    state.pits = initialPits(state.n, state.seeds);
+    state.turn = 0; state.extra = false; state.extraCount = 0; state.last = -1; state.moves = []; state.history = [];
+    render(); setMsg("");
+  }
+
+  function loadPosition() {
+    const raw = posInput.value.trim();
+    const need = cells(state.n);
+    if (!raw) { setMsg("局面が入力されていません。" + need + " 個の数値を空白区切りで入力してください。", "err"); return; }
+    const parts = raw.split(/[\s,]+/), nums = [];
+    for (const p of parts) {
+      if (!/^\d+$/.test(p)) { setMsg("数値として読めない値があります: 「" + p + "」", "err"); return; }
+      nums.push(parseInt(p, 10));
+    }
+    if (nums.length !== need) {
+      let extra = "";
+      for (let k = 1; k <= 10; k++) if (2 * k + 2 === nums.length) { extra = " サイズを " + k + " にすれば読み込めます。"; break; }
+      setMsg("サイズが合いません。サイズ " + state.n + " なら " + need + " 個の数値が必要ですが、" + nums.length + " 個でした。" + extra, "err");
+      return;
+    }
+    state.pits = nums; state.extra = false; state.extraCount = 0; state.last = -1; state.moves = []; state.history = [];
+    render();
+    setMsg("局面を読み込みました（手番 " + SIDE[state.turn] + " / 石の合計 " +
+      nums.reduce(function (a, b) { return a + b; }, 0) + "）。手番は「手番を交代」で変えられます。", "ok");
+  }
+
+  function bindPair(rangeId, numId, valId, key, min, max) {
+    const range = document.getElementById(rangeId), num = document.getElementById(numId), val = document.getElementById(valId);
+    function set(v, from) {
+      v = Math.round(Number(v));
+      if (!isFinite(v)) return;
+      v = Math.max(min, Math.min(max, v));
+      if (state[key] === v) return;
+      state[key] = v;
+      if (from !== "range") range.value = Math.min(Number(range.max), v);
+      if (from !== "num") num.value = v;
+      val.textContent = v;
+      resetGame();
+    }
+    range.addEventListener("input", function () { set(range.value, "range"); });
+    num.addEventListener("change", function () { set(num.value, "num"); });
+    num.addEventListener("input", function () { if (num.value !== "") set(num.value, "num"); });
+  }
+  bindPair("size", "sizeNum", "sizeVal", "n", 1, 10);
+  bindPair("seeds", "seedsNum", "seedsVal", "seeds", 0, 48);
+
+  document.getElementById("rule").addEventListener("change", function (e) { state.rule = e.target.value; state.extra = false; state.extraCount = 0; render(); });
+  document.getElementById("formSwitch").addEventListener("change", function (e) {
+    state.form = e.target.checked ? "misere" : "normal";
+    document.getElementById("formName").textContent = e.target.checked ? "逆形" : "正規形";
+    document.getElementById("formDesc").textContent = e.target.checked ? "着手できない側の勝ち" : "着手できない側の負け";
+    render();
+  });
+  document.getElementById("stoneMode").addEventListener("change", function (e) { state.stoneMode = e.target.value; render(); });
+  document.getElementById("showBtn").addEventListener("click", loadPosition);
+  posInput.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); loadPosition(); } });
+  document.getElementById("resetBtn").addEventListener("click", resetGame);
+  undoBtn.addEventListener("click", undo);
+  document.getElementById("swapBtn").addEventListener("click", function () { state.turn = 1 - state.turn; state.extra = false; render(); });
+  pngBtn.addEventListener("click", savePNG);
+  gifGameBtn.addEventListener("click", exportGameGIF);
+  gifMoveBtn.addEventListener("click", exportMoveGIF);
+
+  const panes = { play: document.getElementById("panePlay"), analysis: document.getElementById("paneAnalysis") };
+  const ptabs = Array.prototype.slice.call(document.querySelectorAll(".ptab"));
+  ptabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      state.pane = t.dataset.pane;
+      ptabs.forEach(function (o) { o.setAttribute("aria-selected", String(o === t)); });
+      panes.play.hidden = state.pane !== "play";
+      panes.analysis.hidden = state.pane !== "analysis";
+      render();
+    });
+  });
+  document.getElementById("anaRefresh").addEventListener("click", function () { render(); });
+  const anaCopy = document.getElementById("anaCopy");
+  anaCopy.addEventListener("click", function () {
+    const done = function (ok) {
+      anaCopy.textContent = ok ? "コピーしました" : "コピーできません";
+      setTimeout(function () { anaCopy.textContent = "一覧をコピー"; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(analysisText).then(function () { done(true); }, function () { done(false); });
+    } else { done(false); }
+  });
+
+  const tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  tabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      tabs.forEach(function (o) { o.setAttribute("aria-selected", String(o === t)); });
+      state.fmt = t.dataset.fmt;
+      render();
+    });
+  });
+
+  const copyBtn = document.getElementById("copyBtn");
+  copyBtn.addEventListener("click", function () {
+    const done = function (ok) {
+      copyBtn.textContent = ok ? "コピーしました" : "選択しました";
+      setTimeout(function () { copyBtn.textContent = "コピー"; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(currentSource).then(function () { done(true); }, function () { selectSource(); done(false); });
+    } else { selectSource(); done(false); }
+  });
+  function selectSource() {
+    const range = document.createRange();
+    range.selectNodeContents(source);
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+  }
+
+  resetGame();
+})();
+</script>
+</body>
+</html>
