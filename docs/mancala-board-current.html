@@ -1,0 +1,1256 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マンカラ盤面ビルダー</title>
+<style>
+  :root {
+    --ground: #F1F2F5;
+    --panel: #FFFFFF;
+    --panel-sunk: #F7F8FA;
+    --line: #DCDFE6;
+    --line-soft: #E9EBF0;
+    --text: #1B2129;
+    --text-dim: #667085;
+    --accent: #A96E00;
+    --accent-line: #D79B00;
+    --accent-soft: #FBF2DC;
+    --danger: #C02637;
+    --danger-soft: #FDECEE;
+    --alert: #E11D3D;
+    --alert-ink: #FFFFFF;
+    --on: #0B7A52;
+    --on-soft: #DFF3EA;
+    --bottom-tint: #FBDDE2;
+    --bottom-ink: #A32338;
+    --top-tint: #D6F1E4;
+    --top-ink: #0B6B48;
+    --shadow: 0 1px 2px rgba(27, 33, 41, .06), 0 8px 24px -12px rgba(27, 33, 41, .18);
+    --paper: #FFFFFF;
+    --paper-line: #DCDFE6;
+    --radius: 6px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #131519;
+      --panel: #1B1F25;
+      --panel-sunk: #22262E;
+      --line: #2F3540;
+      --line-soft: #262B33;
+      --text: #E6E9EF;
+      --text-dim: #98A1AF;
+      --accent: #E9B44C;
+      --accent-line: #E9B44C;
+      --accent-soft: #342C17;
+      --danger: #FF8A96;
+      --danger-soft: #3A2126;
+      --alert: #FF5A70;
+      --alert-ink: #2B080F;
+      --on: #57D3A2;
+      --on-soft: #14322A;
+      --bottom-tint: #3A2229;
+      --bottom-ink: #FFA9B6;
+      --top-tint: #14332A;
+      --top-ink: #5FD9A8;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -14px rgba(0, 0, 0, .8);
+      --paper: #FFFFFF;
+      --paper-line: #33383F;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #131519;
+    --panel: #1B1F25;
+    --panel-sunk: #22262E;
+    --line: #2F3540;
+    --line-soft: #262B33;
+    --text: #E6E9EF;
+    --text-dim: #98A1AF;
+    --accent: #E9B44C;
+    --accent-line: #E9B44C;
+    --accent-soft: #342C17;
+    --danger: #FF8A96;
+    --danger-soft: #3A2126;
+    --alert: #FF5A70;
+    --alert-ink: #2B080F;
+    --on: #57D3A2;
+    --on-soft: #14322A;
+    --bottom-tint: #3A2229;
+    --bottom-ink: #FFA9B6;
+    --top-tint: #14332A;
+    --top-ink: #5FD9A8;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -14px rgba(0, 0, 0, .8);
+    --paper: #FFFFFF;
+    --paper-line: #33383F;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: "IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 36px 24px 72px; display: flex; flex-direction: column; gap: 22px; }
+
+  .masthead { display: flex; flex-direction: column; gap: 4px; }
+  h1 { font-size: 27px; font-weight: 600; letter-spacing: .01em; margin: 0; text-wrap: balance; }
+  .lede { margin: 0; color: var(--text-dim); font-size: 14px; max-width: 64ch; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+
+  /* ---- 局面入力 ---- */
+  .loader { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 9px; }
+  .loader > label { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--text-dim); }
+  .loadrow { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+  #posInput {
+    flex: 1 1 420px; min-width: 0;
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 15px; letter-spacing: .04em;
+    color: var(--text); background: var(--panel-sunk);
+    border: 1px solid var(--line); border-radius: 4px; padding: 8px 11px; font-variant-numeric: tabular-nums;
+  }
+  #posInput.bad { border-color: var(--danger); background: var(--danger-soft); }
+  .msg { font-size: 13px; min-height: 1.4em; }
+  .msg.err { color: var(--danger); }
+  .msg.ok { color: var(--on); }
+  .msg.busy { color: var(--accent); }
+
+  button {
+    font: inherit; font-size: 14px;
+    background: var(--panel-sunk); color: var(--text);
+    border: 1px solid var(--line); border-radius: 4px; padding: 7px 16px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent-line); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); font-weight: 500; }
+  :focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+
+  /* ---- 設定 ---- */
+  .console { display: grid; grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .field { padding: 14px 18px 16px; border-right: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .field:last-child { border-right: 0; }
+  .field > label {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; letter-spacing: .13em;
+    text-transform: uppercase; color: var(--text-dim);
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  }
+  .field .val { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stepper { display: flex; align-items: center; gap: 8px; }
+  input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent-line); height: 22px; }
+  input[type="number"], select {
+    font: inherit; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 14px;
+    color: var(--text); background: var(--panel-sunk);
+    border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; width: 100%; font-variant-numeric: tabular-nums;
+  }
+  input[type="number"] { width: 74px; flex: 0 0 auto; }
+  select { cursor: pointer; }
+
+  /* ---- 手番バー ---- */
+  .statusbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 13px 16px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 17px; font-weight: 700; letter-spacing: .02em;
+    border-radius: 999px; padding: 9px 20px 9px 16px; border: 2px solid transparent;
+  }
+  .badge .key {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; opacity: .8;
+  }
+  .badge.turn { background: var(--bottom-tint); color: var(--bottom-ink); border-color: currentColor; }
+  .badge.turn[data-side="top"] { background: var(--top-tint); color: var(--top-ink); }
+  .badge.extra.on { background: var(--alert); color: var(--alert-ink); border-color: var(--alert); box-shadow: 0 0 0 4px color-mix(in srgb, var(--alert) 22%, transparent); }
+  .badge.extra.off { background: transparent; color: var(--text-dim); border-color: var(--line); border-style: dashed; }
+  @media (prefers-reduced-motion: no-preference) {
+    .badge.extra.on { animation: pop .45s ease-out; }
+    @keyframes pop { from { transform: scale(.9); } 60% { transform: scale(1.06); } to { transform: scale(1); } }
+  }
+  .statusbar .spacer { flex: 1; }
+  .statusbar button { padding: 7px 14px; }
+  .note { font-size: 13px; color: var(--text-dim); }
+
+  /* ---- 終局バナー ---- */
+  .verdict {
+    display: flex; align-items: stretch; gap: 0; overflow: hidden;
+    border-width: 2px; border-color: var(--win-ink);
+    --win-tint: var(--bottom-tint); --win-ink: var(--bottom-ink);
+  }
+  .verdict[data-side="top"] { --win-tint: var(--top-tint); --win-ink: var(--top-ink); }
+  .verdict[data-side="draw"] { --win-tint: var(--panel-sunk); --win-ink: var(--text-dim); }
+  .verdict .vmark {
+    display: flex; align-items: center; padding: 0 20px;
+    background: var(--win-ink); color: var(--panel);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 13px; font-weight: 600; letter-spacing: .2em; white-space: nowrap;
+  }
+  .verdict .vmain { padding: 14px 22px; display: flex; flex-direction: column; gap: 2px; background: var(--win-tint); flex: 1; }
+  .verdict .vmain b { font-size: 27px; font-weight: 700; line-height: 1.25; color: var(--win-ink); }
+  .verdict .vmain span { font-size: 13.5px; color: var(--text-dim); }
+
+  /* ---- ページ内タブ ---- */
+  .tabbar { display: flex; gap: 6px; border-bottom: 2px solid var(--line); padding: 0 2px; }
+  .ptab {
+    background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+    padding: 9px 18px 10px; margin-bottom: -2px;
+    font-size: 15.5px; font-weight: 600; color: var(--text-dim); cursor: pointer;
+  }
+  .ptab:hover:not(:disabled) { color: var(--text); }
+  .ptab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent-line); }
+  .pane { display: flex; flex-direction: column; gap: 22px; }
+  .pane[hidden], .verdict[hidden] { display: none; }
+
+  /* ---- 盤面 ---- */
+  .stage { background: var(--paper); border: 1px solid var(--paper-line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; overflow-x: auto; }
+  .stage svg { display: block; width: 100%; height: auto; max-height: 360px; }
+  .stage .pocket { cursor: pointer; }
+  .stage .pocket:hover > ellipse:first-of-type { fill: #fff3cf; }
+
+  .readout { display: flex; flex-wrap: wrap; gap: 6px 22px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; color: var(--text-dim); }
+
+  /* ---- 書き出し ---- */
+  .export { overflow: hidden; }
+  .exhead { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
+  .tab { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; letter-spacing: .04em; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--text-dim); padding: 5px 12px; }
+  .tab:hover { color: var(--text); background: var(--panel-sunk); }
+  .tab[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+  .exhead .spacer { flex: 1; }
+  .imgrow {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 11px 14px; border-bottom: 1px solid var(--line-soft); background: var(--panel-sunk);
+  }
+  .imgrow .grouplabel { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--text-dim); }
+  .imgrow select { width: auto; }
+
+
+  /* ---- 分析モード ---- */
+  .analysis { padding: 16px 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .succgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 14px; }
+  .succ { border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: var(--panel); display: flex; flex-direction: column; }
+  .succ.terminal { border-color: var(--alert); }
+  .succhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 11px; border-bottom: 1px solid var(--line-soft); background: var(--panel-sunk); }
+  .succboard { background: #FFFFFF; padding: 7px; border-bottom: 1px solid var(--line-soft); }
+  .succboard svg { display: block; width: 100%; height: auto; }
+  .succfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 11px; }
+  .succfoot .line {
+    flex: 1 1 100%; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px;
+    color: var(--text-dim); font-variant-numeric: tabular-nums; word-break: break-all;
+  }
+  .succfoot button { padding: 4px 11px; font-size: 12.5px; }
+
+  pre.source { margin: 0; padding: 16px 18px; background: var(--panel-sunk); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12.5px; line-height: 1.65; color: var(--text); max-height: 300px; overflow: auto; white-space: pre; }
+  .hint { padding: 10px 18px; font-size: 12.5px; color: var(--text-dim); border-top: 1px solid var(--line-soft); margin: 0; }
+  code, .hint code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; background: var(--panel-sunk); border: 1px solid var(--line-soft); border-radius: 3px; padding: 1px 5px; }
+  footer { color: var(--text-dim); font-size: 12.5px; }
+  @media (max-width: 640px) {
+    .wrap { padding: 26px 14px 56px; }
+    .field { border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <h1>マンカラ盤面ビルダー</h1>
+    <p class="lede">基本マンカラと Kalah の局面を再現し、ポケットを選んで1手ずつ進められます。</p>
+  </header>
+
+  <div class="card loader">
+    <label for="posInput">局面（1番から順に空白区切り）</label>
+    <div class="loadrow">
+      <input id="posInput" type="text" spellcheck="false" autocomplete="off" aria-describedby="loadMsg">
+      <button id="showBtn" class="primary">表示</button>
+      <button id="resetBtn">初期局面</button>
+    </div>
+    <div class="msg" id="loadMsg" role="status"></div>
+  </div>
+
+  <div class="card console">
+    <div class="field">
+      <label for="size">サイズ（片側のポケット数） <span class="val" id="sizeVal">6</span></label>
+      <div class="stepper">
+        <input type="range" id="size" min="1" max="10" step="1" value="6">
+        <input aria-label="片側のポケット数" type="number" id="sizeNum" min="1" max="10" step="1" value="6">
+      </div>
+    </div>
+    <div class="field">
+      <label for="seeds">初期石数（1ポケットあたり） <span class="val" id="seedsVal">4</span></label>
+      <div class="stepper">
+        <input type="range" id="seeds" min="1" max="48" step="1" value="4">
+        <input aria-label="1ポケットあたりの初期石数" type="number" id="seedsNum" min="1" max="48" step="1" value="4">
+      </div>
+    </div>
+    <div class="field">
+      <label for="rule">ルール</label>
+      <select id="rule">
+        <option value="no_move_loses">基本マンカラ / no_move_loses</option>
+        <option value="empty_own_pits_wins">基本マンカラ / empty_own_pits_wins</option>
+        <option value="kalah">Kalah</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="stoneMode">石の表示</label>
+      <select id="stoneMode">
+        <option value="auto">自動（多いときは数字）</option>
+        <option value="stones">できるだけ石を並べる</option>
+        <option value="count">常に数字</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card statusbar">
+    <span class="badge turn" id="turnBadge" data-side="bottom"><span class="key">手番</span><span id="turnText">下段</span></span>
+    <span class="badge extra off" id="extraBadge"><span class="key">連続着手</span><span id="extraText">OFF</span></span>
+    <span class="note" id="stateNote" role="status"></span>
+    <span class="spacer"></span>
+    <button id="swapBtn" title="手番を交代し、着手履歴をリセット">手番を交代</button>
+    <button id="undoBtn" disabled>1手戻す</button>
+  </div>
+
+  <div class="card verdict" id="verdict" data-side="bottom" hidden>
+    <div class="vmark">終局</div>
+    <div class="vmain"><b id="vWinner"></b><span id="vWhy"></span></div>
+  </div>
+
+  <div class="tabbar" role="tablist" aria-label="モード">
+    <button class="ptab" role="tab" data-pane="play" aria-selected="true">プレイ</button>
+    <button class="ptab" role="tab" data-pane="analysis" aria-selected="false">分析モード</button>
+  </div>
+
+  <div class="pane" id="panePlay">
+
+  <div class="stage" id="stage"></div>
+
+  <div class="readout" id="readout"></div>
+
+  <section class="card export">
+    <div class="imgrow">
+      <span class="grouplabel">画像</span>
+      <button id="pngBtn">PNG を保存</button>
+      <button id="svgBtn">SVG を保存</button>
+      <button id="drawioBtn">drawio を保存</button>
+      <button id="gifGameBtn">GIF（対戦履歴）</button>
+      <button id="gifMoveBtn">GIF（直前の1手）</button>
+      <label for="gifDelay" class="grouplabel" style="margin-left:6px">切り替え速度</label>
+      <select id="gifDelay">
+        <option value="10">0.10 秒 / 枚</option>
+        <option value="20">0.20 秒 / 枚</option>
+        <option value="35" selected>0.35 秒 / 枚</option>
+        <option value="60">0.60 秒 / 枚</option>
+        <option value="100">1.00 秒 / 枚</option>
+        <option value="150">1.50 秒 / 枚</option>
+      </select>
+    </div>
+    <div class="exhead" role="tablist" aria-label="書き出し形式">
+      <button class="tab" role="tab" data-fmt="text" aria-selected="true">テキスト</button>
+      <button class="tab" role="tab" data-fmt="svg" aria-selected="false">SVG</button>
+      <button class="tab" role="tab" data-fmt="drawio" aria-selected="false">drawio</button>
+      <span class="spacer"></span>
+      <button id="copyBtn">コピー</button>
+    </div>
+    <pre class="source" id="source"></pre>
+    <p class="hint">画像の保存先は <code>docs/img</code> です。フォルダーを選ぶ画面が表示されたら、このリポジトリのルートを選択してください。</p>
+  </section>
+
+  </div><!-- /panePlay -->
+
+  <div class="pane" id="paneAnalysis" hidden>
+    <section class="card">
+      <div class="imgrow">
+        <span class="grouplabel">分析</span>
+        <button id="anaRefresh">再計算</button>
+        <button id="anaCopy">一覧をコピー</button>
+        <span class="note">着手1回ごとの後続局面を表示します。</span>
+      </div>
+      <div class="analysis" id="analysis"></div>
+    </section>
+  </div>
+
+  <div class="hint msg" id="exportMsg" role="status"></div>
+  <footer>
+    <p>局面の入力順は下段のポケット（左→右）、右のストア、上段のポケット（右→左）、左のストアです。</p>
+    <p id="ruleHint"></p>
+    <p>基本マンカラの連続着手は <a href="rules.md">ルール文書</a> に従います。Kalah の破線は、手番側が飛ばす相手ストアの経路です。</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const state = {
+    n: 6, seeds: 4, rule: "no_move_loses", stoneMode: "auto", fmt: "text", pane: "play",
+    pits: [], turn: 0, extra: false, extraCount: 0, last: -1, result: null,
+    moves: [], history: [], busy: false, exporting: false
+  };
+  const SIDE = ["下段", "上段"];
+  const RULES = {
+    no_move_loses: "基本マンカラ / no_move_loses",
+    empty_own_pits_wins: "基本マンカラ / empty_own_pits_wins",
+    kalah: "Kalah"
+  };
+  const RULE_HINTS = {
+    no_move_loses: "両ストアに撒き、どちらかのストアで終わると連続着手。次の手番側に合法手がなければ、その側の負け。",
+    empty_own_pits_wins: "両ストアに撒く。撒いた直後に着手側のポケットがすべて空なら、その側の勝ち。それ以外では、どちらかのストアで終わると連続着手。",
+    kalah: "相手のストアを飛ばす。自分のストアで終わると連続着手。横取りの後に片側が空なら、残石を回収してストアの石数で勝敗を決める。"
+  };
+
+  function store(side, n) { return (side + 1) * (n + 1); }
+  function cells(n) { return 2 * n + 2; }
+  function ownsPocket(i, side, n) {
+    const end = store(side, n);
+    return i >= end - n && i < end;
+  }
+  function sideEmpty(v, side) {
+    const end = store(side, v.n);
+    return v.pits.slice(end - v.n - 1, end - 1).every(count => count === 0);
+  }
+  function legalIn(i, v) {
+    return !v.result && ownsPocket(i, v.turn, v.n) && v.pits[i - 1] > 0;
+  }
+
+  function settleKalah(v) {
+    if (!sideEmpty(v, 0) && !sideEmpty(v, 1)) return null;
+    for (const side of [0, 1]) {
+      const end = store(side, v.n);
+      for (let i = end - v.n; i < end; i++) {
+        v.pits[end - 1] += v.pits[i - 1];
+        v.pits[i - 1] = 0;
+      }
+    }
+    const [south, north] = [v.pits[store(0, v.n) - 1], v.pits[store(1, v.n) - 1]];
+    return { winner: south === north ? null : Number(north > south), reason: "残石回収後の得点（下段 " + south + " / 上段 " + north + "）" };
+  }
+
+  function noMoveResult(v) {
+    return sideEmpty(v, v.turn)
+      ? { winner: 1 - v.turn, reason: SIDE[v.turn] + "に合法手がありません。" }
+      : null;
+  }
+
+  function loadedResult(v) {
+    if (v.rule === "kalah") return settleKalah(v);
+    if (v.rule === "no_move_loses") return noMoveResult(v);
+    if (sideEmpty(v, v.turn)) {
+      return { winner: v.pits.every(count => count === 0) ? null : v.turn,
+        reason: "指定した手番側を直前の着手側として判定しました。" };
+    }
+    return null;
+  }
+
+  function move(v, from) {
+    const n = v.n, turn = v.turn, ownStore = store(turn, n), otherStore = store(1 - turn, n);
+    const kalah = v.rule === "kalah";
+    const hand = v.pits[from - 1], ring = [];
+    for (let offset = 1; offset <= cells(n); offset++) {
+      const i = (from - 1 + offset) % cells(n) + 1;
+      if (!kalah || i !== otherStore) ring.push(i);
+    }
+    const pits = v.pits.slice();
+    pits[from - 1] = 0;
+    const laps = Math.floor(hand / ring.length);
+    const remainder = hand % ring.length;
+    ring.forEach((i, index) => { pits[i - 1] += laps + Number(index < remainder); });
+    const last = ring[(hand - 1) % ring.length];
+    const next = { ...v, pits, last, extra: false, result: null, captured: 0 };
+
+    if (kalah) {
+      const opposite = cells(n) - last;
+      if (ownsPocket(last, turn, n) && pits[last - 1] === 1 && pits[opposite - 1] > 0) {
+        next.captured = pits[opposite - 1] + 1;
+        pits[ownStore - 1] += next.captured;
+        pits[last - 1] = pits[opposite - 1] = 0;
+      }
+      next.result = settleKalah(next);
+    } else if (v.rule === "empty_own_pits_wins" && sideEmpty(next, turn)) {
+      next.result = { winner: turn, reason: "撒いた直後に" + SIDE[turn] + "のポケットがすべて空になりました。" };
+    }
+    if (!next.result) {
+      const keepTurn = last === ownStore || (!kalah && last === otherStore);
+      next.turn = keepTurn ? turn : 1 - turn;
+      if (v.rule === "no_move_loses") next.result = noMoveResult(next);
+      next.extra = keepTurn && !next.result;
+    }
+    return { next, path: hand <= 60 ? Array.from({ length: hand }, (_, i) => ring[i % ring.length]) : [] };
+  }
+
+  function outcome(result) {
+    return result.winner === null ? "引き分け" : SIDE[result.winner] + "の勝ち";
+  }
+
+  /* ================= 盤面図 ================= */
+  const G = { pitD: 86, step: 96, firstPitX: 110, topY: 20, bottomY: 143,
+    storeW: 70, storeH: 70, storeY: 90, pageH: 249, capH: 62 };
+  const C = { top: "#00cc72", bottom: "#ff8588", ink: "#232423", store: "#ececeb",
+    mark: "#a93b12", alert: "#b62434", capLine: "#c9cfd8" };
+  const BOARD_FONT = "Arial, sans-serif";
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function layout(n) {
+    const pitRight = G.firstPitX + (n - 1) * G.step + G.pitD;
+    return { pitRight, width: pitRight + G.firstPitX };
+  }
+  function el(name, attrs) {
+    const node = document.createElementNS(SVG_NS, name);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
+  }
+  function r(value) { return Math.round(value * 100) / 100; }
+
+  // Preview, PNG, and draw.io share the same geometry and content.
+  function drawBoard(v, scene) {
+    const { pitRight, width } = layout(v.n);
+    const bandWidth = pitRight - G.firstPitX + 12;
+    for (const [top, color, y] of [[true, C.top, 14], [false, C.bottom, 137]]) {
+      const sideX = top ? 8 : width - G.firstPitX + 5;
+      scene.shape("rect", G.firstPitX - 6, y, bandWidth, 98, color);
+      scene.shape("rect", sideX, top ? y : 75, G.firstPitX - 13, 160, color);
+    }
+
+    const rightTip = pitRight + 8, leftTip = G.firstPitX - 8;
+    for (const [side, edge, x, beforeY, afterY, sign] of [
+      [1, leftTip, 58, 47, 204, 1],
+      [0, rightTip, width - 58, 204, 47, -1]
+    ]) {
+      const skipped = v.rule === "kalah" && v.turn !== side;
+      if (skipped) {
+        const outside = side === 1 ? 15 : width - 15;
+        scene.arrow([[edge, beforeY], [outside, beforeY], [outside, afterY], [edge, afterY]], true);
+      } else {
+        scene.arrow([[edge, beforeY], [x, beforeY], [x, beforeY + sign * 38]], false);
+        scene.arrow([[x, afterY - sign * 39], [x, afterY], [edge, afterY]], false);
+      }
+    }
+
+    for (let i = 1; i <= cells(v.n); i++) {
+      const lower = i <= store(0, v.n);
+      const isStore = i === store(0, v.n) || i === store(1, v.n);
+      const x = isStore ? (lower ? width - 93 : 23)
+        : G.firstPitX + (lower ? i - 1 : 2 * v.n + 1 - i) * G.step;
+      const y = isStore ? G.storeY : lower ? G.bottomY : G.topY;
+      const w = isStore ? G.storeW : G.pitD, h = isStore ? G.storeH : G.pitD;
+      const count = v.pits[i - 1];
+      const skipped = isStore && v.rule === "kalah" && i !== store(v.turn, v.n);
+      const fill = isStore ? C.store : "#ffffff";
+      const stroke = i === v.last ? C.mark : C.ink;
+      const strokeWidth = i === v.last ? 4 : 1.8;
+      scene.cell({ i, isStore, x, y, w, h }, () => {
+        scene.shape(isStore ? "rect" : "ellipse", x, y, w, h, fill, stroke, strokeWidth, skipped);
+        scene.text(String(i), x + 10, y + 8, isStore ? 29 : 37, 23, isStore ? 17 : 21, false);
+        const showStones = v.stoneMode !== "count" && count > 0 &&
+          count <= (v.stoneMode === "stones" ? 48 : 12);
+        if (showStones) {
+          const columns = Math.ceil(Math.sqrt(count));
+          const rows = Math.ceil(count / columns);
+          const diameter = Math.min(12, 52 / columns - 2, 33 / rows - 2);
+          const step = diameter + 2;
+          for (let row = 0; row < rows; row++) {
+            const inRow = Math.min(columns, count - row * columns);
+            for (let col = 0; col < inRow; col++) {
+              const cx = x + w / 2 + (col - (inRow - 1) / 2) * step;
+              const cy = y + h * 0.65 + (row - (rows - 1) / 2) * step;
+              scene.shape("ellipse", cx - diameter / 2, cy - diameter / 2, diameter, diameter,
+                "#fffefa", C.ink, 1.5);
+            }
+          }
+        } else {
+          const label = String(count);
+          const size = Math.min(23, Math.floor((w - 10) / (label.length * 0.63)));
+          scene.text(label, x + 4, y + h * 0.64 - 12, w - 8, 24, size, true);
+        }
+      });
+    }
+  }
+
+  let svgSequence = 0;
+  function buildSVG(v, { interactive = false, caption = null } = {}) {
+    const { width } = layout(v.n);
+    const height = G.pageH + (caption ? G.capH : 0);
+    const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, width, height,
+      "aria-label": RULES[v.rule] + "の盤面" });
+    const markerId = "mancala-tip-" + ++svgSequence;
+    const defs = el("defs", {});
+    const marker = el("marker", { id: markerId, viewBox: "0 0 12 12", refX: 12, refY: 6,
+      markerWidth: 12, markerHeight: 12, markerUnits: "userSpaceOnUse", orient: "auto" });
+    marker.appendChild(el("path", { d: "M0 0L12 6L0 12Z", fill: C.ink }));
+    defs.appendChild(marker);
+    svg.append(defs, el("rect", { x: 0, y: 0, width, height, fill: "#ffffff" }));
+    let parent = svg;
+    drawBoard(v, {
+      shape(kind, x, y, w, h, fill, stroke = "none", sw = 0, dashed = false) {
+        const attrs = { fill, stroke, "stroke-width": sw };
+        if (dashed) attrs["stroke-dasharray"] = "5 4";
+        parent.appendChild(kind === "ellipse"
+          ? el("ellipse", { cx: r(x + w / 2), cy: r(y + h / 2), rx: r(w / 2), ry: r(h / 2), ...attrs })
+          : el("rect", { x, y, width: w, height: h, ...attrs }));
+      },
+      text(label, x, y, w, h, size, bold) {
+        const node = el("text", { x: r(x + w / 2), y: r(y + h / 2), "font-family": BOARD_FONT,
+          "font-size": size, "font-weight": bold ? 700 : 400, "text-anchor": "middle",
+          "dominant-baseline": "central", fill: C.ink });
+        node.textContent = label;
+        parent.appendChild(node);
+      },
+      arrow(points, dashed) {
+        const attrs = { points: points.map(pair => pair.join(",")).join(" "), fill: "none",
+          stroke: C.ink, "stroke-width": dashed ? 2.8 : 5, "stroke-linejoin": "round", "marker-end": `url(#${markerId})` };
+        if (dashed) attrs["stroke-dasharray"] = "6 5";
+        parent.appendChild(el("polyline", attrs));
+      },
+      cell({ i, isStore }, draw) {
+        const group = el("g", { "data-cell": i });
+        const label = (isStore ? "ストア" : "ポケット") + i + " 石" + v.pits[i - 1] + "個";
+        if (interactive && !isStore && legalIn(i, v) && !state.busy) {
+          group.setAttribute("class", "pocket");
+          group.setAttribute("tabindex", "0");
+          group.setAttribute("role", "button");
+          group.setAttribute("aria-label", label);
+          group.addEventListener("click", () => play(i));
+          group.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); play(i); }
+          });
+        }
+        const title = el("title", {});
+        title.textContent = label;
+        group.appendChild(title);
+        svg.appendChild(group);
+        parent = group;
+        draw();
+        parent = svg;
+      }
+    });
+    if (caption) {
+      svg.appendChild(el("line", { x1: 0, y1: G.pageH, x2: width, y2: G.pageH, stroke: C.capLine }));
+      const label = el("text", { x: 13, y: G.pageH + 37, "font-size": Math.min(25, (width - 26) / (caption.text.length * .85)),
+        "font-family": BOARD_FONT, fill: caption.alert ? C.alert : C.ink });
+      label.textContent = caption.text;
+      svg.appendChild(label);
+    }
+    return svg;
+  }
+
+  function viewOf(over) {
+    const { n, pits, turn, last, rule, stoneMode, result, extra, extraCount, captured } = state;
+    return { n, pits, turn, last, rule, stoneMode, result, extra, extraCount, captured, ...over };
+  }
+
+  async function play(from, animate = true) {
+    const view = viewOf();
+    if (state.busy || !legalIn(from, view)) return;
+    const { next, path } = move(view, from);
+    state.history.push(view);
+    state.moves.push(from);
+    if (animate && !reduceMotion.matches && path.length) {
+      state.busy = true;
+      state.pits = view.pits.slice();
+      state.pits[from - 1] = 0;
+      state.last = from;
+      render();
+      for (const i of path) {
+        await new Promise(resolve => setTimeout(resolve, Math.max(34, 180 / Math.sqrt(path.length))));
+        state.pits[i - 1]++;
+        state.last = i;
+        render();
+      }
+    }
+    Object.assign(state, next, { extraCount: next.extra ? view.extraCount + 1 : 0, busy: false });
+    render();
+  }
+
+  function undo() {
+    if (state.busy || !state.history.length) return;
+    Object.assign(state, state.history.pop(), { stoneMode: state.stoneMode });
+    state.moves.pop();
+    render();
+  }
+
+  function oneLine() { return state.pits.join(" "); }
+
+  function toText() {
+    const v = viewOf();
+    return [
+      "# " + RULES[v.rule] + " / m=" + v.n + " / 初期石数 n=" + state.seeds,
+      oneLine(), "",
+      "手番       : " + (v.result ? "終局" : SIDE[v.turn]),
+      "連続着手   : " + (v.extra ? v.extraCount + " 回" : "なし"),
+      "最後の石   : " + (v.last > 0 ? String(v.last) : "-"),
+      "石の合計   : " + v.pits.reduce((a, b) => a + b, 0),
+      "手順       : " + (state.moves.length ? state.moves.join(" ") : "-"),
+      ...(v.result ? ["勝敗       : " + outcome(v.result) + "（" + v.result.reason + "）"] : [])
+    ].join("\n");
+  }
+
+  function svgSource(view = viewOf()) {
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      new XMLSerializer().serializeToString(buildSVG(view)).replace(/></g, ">\n<");
+  }
+  function esc(value) {
+    return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  }
+
+  function toDrawio(v = viewOf()) {
+    const { width } = layout(v.n);
+    const out = [];
+    let id = 2, parent = 1, originX = 0, originY = 0;
+    function vertex(style, value, x, y, w, h) {
+      const vertexId = id++;
+      out.push(`<mxCell id="${vertexId}" parent="${parent}" vertex="1" style="${style}" value="${esc(value)}">\n` +
+        `<mxGeometry x="${r(x - originX)}" y="${r(y - originY)}" width="${r(w)}" height="${r(h)}" as="geometry"/>\n</mxCell>`);
+      return vertexId;
+    }
+    drawBoard(v, {
+      shape(kind, x, y, w, h, fill, stroke = "none", sw = 0, dashed = false) {
+        vertex(`${kind === "ellipse" ? "ellipse;" : "rounded=0;"}fillColor=${fill};strokeColor=${stroke};` +
+          `strokeWidth=${sw};dashed=${Number(dashed)};`, "", x, y, w, h);
+      },
+      text(label, x, y, w, h, size, bold) {
+        vertex(`text;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;spacing=0;` +
+          `fontFamily=Arial;fontSize=${size};fontStyle=${Number(bold)};fontColor=${C.ink};`, label, x, y, w, h);
+      },
+      arrow(points, dashed) {
+        function point([x, y], label = "") {
+          return `<mxPoint x="${x}" y="${y}"${label ? ' as="' + label + '"' : ''}/>`;
+        }
+        const [start, ...rest] = points, end = rest.pop();
+        out.push(`<mxCell id="${id++}" parent="1" edge="1" style="noEdgeStyle=1;rounded=1;arcSize=6;` +
+          `strokeColor=${C.ink};strokeWidth=${dashed ? 2.8 : 5};dashed=${Number(dashed)};endArrow=block;endSize=5;endFill=1;">\n` +
+          '<mxGeometry relative="1" as="geometry">\n' + point(start, "sourcePoint") + point(end, "targetPoint") +
+          `<Array as="points">${rest.map(pair => point(pair)).join("")}</Array>\n</mxGeometry>\n</mxCell>`);
+      },
+      cell({ x, y, w, h }, draw) {
+        parent = vertex("group;connectable=0;", "", x, y, w, h);
+        originX = x;
+        originY = y;
+        draw();
+        parent = 1;
+        originX = originY = 0;
+      }
+    });
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="drawio">\n' +
+      `<diagram id="mancala" name="${esc(RULES[v.rule])}"><mxGraphModel grid="0" page="1" pageScale="1" ` +
+      `pageWidth="${width}" pageHeight="${G.pageH}" background="#FFFFFF"><root>\n` +
+      '<mxCell id="0"/><mxCell id="1" parent="0"/>\n' + out.join("\n") +
+      '\n</root></mxGraphModel></diagram>\n</mxfile>\n';
+  }
+
+  function svgToImage(svgEl) {
+    const clone = svgEl.cloneNode(true);
+    const src = '<?xml version="1.0" encoding="UTF-8"?>' + new XMLSerializer().serializeToString(clone);
+    const url = URL.createObjectURL(new Blob([src], { type: "image/svg+xml;charset=utf-8" }));
+    return new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () { resolve({ img: img, url: url }); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("svg load failed")); };
+      img.src = url;
+    });
+  }
+  async function rasterize(svgEl, w, h) {
+    const got = await svgToImage(svgEl);
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(w); cv.height = Math.round(h);
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(got.img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(got.url);
+    return ctx.getImageData(0, 0, cv.width, cv.height);
+  }
+  function download(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 6000);
+  }
+
+  /* ================= 減色（メディアンカット） ================= */
+  function quantize(hist, maxColors) {
+    const all = [];
+    hist.forEach(function (cnt, key) { all.push({ r: (key >> 16) & 255, g: (key >> 8) & 255, b: key & 255, c: cnt }); });
+    if (all.length <= maxColors) return all.map(function (e) { return [e.r, e.g, e.b]; });
+    let boxes = [all];
+    const CH = ["r", "g", "b"];
+    function spread(box) {
+      let best = -1, ch = "r";
+      for (const k of CH) {
+        let lo = 255, hi = 0;
+        for (const e of box) { if (e[k] < lo) lo = e[k]; if (e[k] > hi) hi = e[k]; }
+        if (hi - lo > best) { best = hi - lo; ch = k; }
+      }
+      return { range: best, ch: ch };
+    }
+    while (boxes.length < maxColors) {
+      let bi = -1, best = -1;
+      for (let i = 0; i < boxes.length; i++) {
+        if (boxes[i].length < 2) continue;
+        const sp = spread(boxes[i]);
+        if (sp.range > best) { best = sp.range; bi = i; }
+      }
+      if (bi < 0 || best <= 0) break;
+      const box = boxes[bi], sp = spread(box), ch = sp.ch;
+      box.sort(function (a, b) { return a[ch] - b[ch]; });
+      let total = 0; for (const e of box) total += e.c;
+      // 画素数の中央値で分割。cut は 1..box.length-1 に必ず収める（空の箱を作らない）
+      let acc = 0, cut = box.length - 1;
+      for (let i = 0; i < box.length - 1; i++) {
+        acc += box[i].c;
+        if (acc >= total / 2) { cut = i + 1; break; }
+      }
+      boxes.splice(bi, 1, box.slice(0, cut), box.slice(cut));
+    }
+    return boxes.filter(function (box) { return box.length > 0; }).map(function (box) {
+      let sr = 0, sg = 0, sb = 0, sc = 0;
+      for (const e of box) { sr += e.r * e.c; sg += e.g * e.c; sb += e.b * e.c; sc += e.c; }
+      return [Math.round(sr / sc), Math.round(sg / sc), Math.round(sb / sc)];
+    });
+  }
+
+  function indexFrames(frames, palette) {
+    const cache = new Map();
+    const out = [];
+    for (const data of frames) {
+      const px = data.data, n = data.width * data.height;
+      const idx = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const key = (px[i * 4] << 16) | (px[i * 4 + 1] << 8) | px[i * 4 + 2];
+        let v = cache.get(key);
+        if (v === undefined) {
+          const cr = (key >> 16) & 255, cg = (key >> 8) & 255, cb = key & 255;
+          let bd = Infinity, bi = 0;
+          for (let p = 0; p < palette.length; p++) {
+            const dr = cr - palette[p][0], dg = cg - palette[p][1], db = cb - palette[p][2];
+            const d = dr * dr + dg * dg + db * db;
+            if (d < bd) { bd = d; bi = p; }
+          }
+          v = bi; cache.set(key, v);
+        }
+        idx[i] = v;
+      }
+      out.push(idx);
+    }
+    return out;
+  }
+
+  /* ================= GIF エンコーダ ================= */
+  function lzwEncode(indices, minCodeSize) {
+    const out = [];
+    let cur = 0, curBits = 0;
+    function emit(code, size) {
+      cur |= code << curBits; curBits += size;
+      while (curBits >= 8) { out.push(cur & 255); cur >>= 8; curBits -= 8; }
+    }
+    const CLEAR = 1 << minCodeSize, EOI = CLEAR + 1;
+    let size = minCodeSize + 1, next = EOI + 1;
+    let dict = new Map();
+    emit(CLEAR, size);
+    let prefix = indices[0];
+    for (let i = 1; i < indices.length; i++) {
+      const k = indices[i], key = prefix * 4096 + k;
+      const found = dict.get(key);
+      if (found !== undefined) { prefix = found; continue; }
+      emit(prefix, size);
+      // 次に割り当てる符号が現在のビット幅に収まらなくなったら広げる（GIF/compress と同じ順序）
+      if (next > (1 << size) - 1 && size < 12) size++;
+      if (next < 4096) {
+        dict.set(key, next); next++;
+      } else {
+        emit(CLEAR, size);
+        dict = new Map(); next = EOI + 1; size = minCodeSize + 1;
+      }
+      prefix = k;
+    }
+    emit(prefix, size);
+    if (next > (1 << size) - 1 && size < 12) size++;
+    emit(EOI, size);
+    if (curBits > 0) out.push(cur & 255);
+    return out;
+  }
+
+  function buildGIF(width, height, palette, indexed, delays) {
+    const b = [];
+    function byte(v) { b.push(v & 255); }
+    function short(v) { b.push(v & 255, (v >> 8) & 255); }
+    function str(s) { for (let i = 0; i < s.length; i++) b.push(s.charCodeAt(i)); }
+
+    str("GIF89a");
+    short(width); short(height);
+    byte(0xF7);            // GCT あり / 色深度8 / GCT サイズ 256
+    byte(0); byte(0);
+    for (let i = 0; i < 256; i++) {
+      const c = palette[i] || [0, 0, 0];
+      byte(c[0]); byte(c[1]); byte(c[2]);
+    }
+    // ループ（無限）
+    byte(0x21); byte(0xFF); byte(11); str("NETSCAPE2.0"); byte(3); byte(1); short(0); byte(0);
+
+    for (let f = 0; f < indexed.length; f++) {
+      byte(0x21); byte(0xF9); byte(4);
+      byte(0x04);                    // disposal = 1（残す）
+      short(Math.max(2, delays[f]));  // 1/100 秒
+      byte(0); byte(0);
+      byte(0x2C); short(0); short(0); short(width); short(height); byte(0);
+      byte(8);
+      const data = lzwEncode(indexed[f], 8);
+      for (let i = 0; i < data.length; i += 255) {
+        const chunk = data.slice(i, i + 255);
+        byte(chunk.length);
+        for (const v of chunk) byte(v);
+      }
+      byte(0);
+    }
+    byte(0x3B);
+    return new Blob([new Uint8Array(b)], { type: "image/gif" });
+  }
+
+  async function makeGIF(frameSpecs, name) {
+    const L = layout(frameSpecs[0].view.n);
+    const scale = Math.min(1, 780 / L.width);
+    const w = Math.round(L.width * scale), h = Math.round((G.pageH + G.capH) * scale);
+    const datas = [], delays = [];
+    for (let i = 0; i < frameSpecs.length; i++) {
+      const fs = frameSpecs[i];
+      const svg = buildSVG(fs.view, { caption: fs.caption });
+      datas.push(await rasterize(svg, w, h));
+      delays.push(fs.delay);
+      if (i % 4 === 0) exportStatus("GIF を生成中… " + (i + 1) + " / " + frameSpecs.length);
+    }
+    const hist = new Map();
+    for (const d of datas) {
+      const px = d.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const key = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
+        hist.set(key, (hist.get(key) || 0) + 1);
+      }
+    }
+    exportStatus("GIF を書き出し中…");
+    const palette = quantize(hist, 256);
+    const indexed = indexFrames(datas, palette);
+    const blob = buildGIF(w, h, palette, indexed, delays);
+    download(blob, name);
+    return blob.size;
+  }
+
+  /* ================= 書き出し ================= */
+  async function makePNG(view) {
+    const { width } = layout(view.n);
+    const data = await rasterize(buildSVG(view), width * 2, G.pageH * 2);
+    const canvas = document.createElement("canvas");
+    canvas.width = data.width;
+    canvas.height = data.height;
+    canvas.getContext("2d").putImageData(data, 0, 0);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("PNG を生成できませんでした。");
+    return blob;
+  }
+
+  let imageDirectory;
+  async function chooseImageDirectory() {
+    // file:// でもブラウザーによるローカルフォルダーへの許可が必要。
+    if (!window.showDirectoryPicker) return null;
+    if (imageDirectory) return imageDirectory;
+    const root = await window.showDirectoryPicker({ id: "mancala-board-repository", mode: "readwrite" });
+    const docs = await root.getDirectoryHandle("docs").catch(() => null);
+    if (!docs || !await docs.getFileHandle("mancala-board-current.html").catch(() => null)) {
+      throw new Error("mancala-board-current.html があるリポジトリのルートを選択してください。");
+    }
+    imageDirectory = await docs.getDirectoryHandle("img", { create: true });
+    return imageDirectory;
+  }
+
+  async function saveImage(format, view = viewOf()) {
+    if (state.exporting || state.busy) return;
+    const basename = "mancala-" + view.rule + "-m" + view.n + "-" +
+      (view.result ? "finished" : view.turn === 0 ? "south" : "north") + "-" + view.pits.join("-");
+    state.exporting = true;
+    render();
+    try {
+      const directory = await chooseImageDirectory();
+      const name = basename.length < 180 ? basename + "." + format
+        : "mancala-" + view.rule + "-" + Date.now() + "." + format;
+      const blob = format === "png" ? await makePNG(view)
+        : new Blob([format === "svg" ? svgSource(view) : toDrawio(view)],
+          { type: format === "svg" ? "image/svg+xml;charset=utf-8" : "application/xml;charset=utf-8" });
+      if (directory) {
+        const file = await directory.getFileHandle(name, { create: true });
+        const writable = await file.createWritable();
+        try {
+          await writable.write(blob);
+          await writable.close();
+        } catch (error) {
+          await writable.abort().catch(() => {});
+          throw error;
+        }
+        exportStatus("docs/img/" + name + " に保存しました。");
+      } else {
+        download(blob, name);
+        exportStatus("ダウンロード先に docs/img を指定してください。");
+      }
+    } catch (error) {
+      if (error.name === "NotAllowedError") imageDirectory = undefined;
+      exportStatus(error.name === "AbortError" ? "保存をキャンセルしました。" : error.message, true);
+    } finally {
+      state.exporting = false;
+      render();
+    }
+  }
+
+  function turnGroups() {
+    const groups = [];
+    let start = 0;
+    for (let i = 0; i < state.moves.length; i++) {
+      const end = state.history[i + 1] || viewOf();
+      if (end.extra && i + 1 < state.moves.length) continue;
+      groups.push({ chain: state.moves.slice(start, i + 1), end });
+      start = i + 1;
+    }
+    return groups;
+  }
+
+  function endCaption(view) {
+    return view.result ? outcome(view.result) : "次は" + SIDE[view.turn];
+  }
+
+  function exportGameGIF() {
+    const delay = Number($("gifDelay").value);
+    const specs = [{ view: state.history[0], caption: { text: "開始局面  " + RULES[state.rule] }, delay: delay * 2 }];
+    for (const { chain, end } of turnGroups()) {
+      specs.push({ view: end, caption: { text: chain.join(" → ") + "  " + endCaption(end),
+        alert: chain.length > 1 || end.extra }, delay });
+    }
+    return runGIF(specs, "mancala-" + state.rule + "-game.gif");
+  }
+
+  function exportMoveGIF() {
+    const delay = Number($("gifDelay").value);
+    const from = state.moves.at(-1);
+    const before = state.history.at(-1);
+    const { next, path } = move(before, from);
+    const specs = [{ view: { ...before, last: from }, caption: { text: "ポケット " + from + " から着手" }, delay: delay * 2 }];
+    const pits = before.pits.slice();
+    pits[from - 1] = 0;
+    path.forEach((i, index) => {
+      pits[i - 1]++;
+      specs.push({ view: { ...before, pits: pits.slice(), last: i },
+        caption: { text: (index + 1) + " / " + path.length + " 個目 → " + i + " 番" }, delay });
+    });
+    specs.push({ view: next, caption: {
+      text: (next.captured ? next.captured + " 石を横取り  " : "") + endCaption(next), alert: next.extra
+    }, delay: delay * 3 });
+    return runGIF(specs, "mancala-" + state.rule + "-move.gif");
+  }
+
+  async function runGIF(specs, name) {
+    state.exporting = true;
+    render();
+    try {
+      await makeGIF(specs, name);
+      exportStatus("GIF をダウンロードしました。");
+    } catch (error) {
+      exportStatus("GIF の生成に失敗しました。 " + error.message, true);
+    } finally {
+      state.exporting = false;
+      render();
+    }
+  }
+
+  /* ================= 画面 ================= */
+  function $(id) { return document.getElementById(id); }
+  const posInput = $("posInput"), source = $("source"), analysis = $("analysis");
+  let analysisText = "";
+
+  function setMsg(msg, kind = "") {
+    $("loadMsg").textContent = msg;
+    $("loadMsg").className = "msg " + kind;
+    posInput.classList.toggle("bad", kind === "err");
+  }
+  function exportStatus(msg, error = false) {
+    $("exportMsg").textContent = msg;
+    $("exportMsg").className = "hint msg " + (error ? "err" : "");
+  }
+
+  function render() {
+    const v = viewOf();
+    $("stage").replaceChildren(buildSVG(v, { interactive: true }));
+    $("turnBadge").dataset.side = v.turn === 0 ? "bottom" : "top";
+    $("turnText").textContent = v.result ? "終局" : SIDE[v.turn];
+    $("extraBadge").className = "badge extra " + (v.extra ? "on" : "off");
+    $("extraText").textContent = v.extra ? v.extraCount + " 回" : "なし";
+    $("stateNote").textContent = state.busy ? "種まき中" : v.captured ? v.captured + " 石を横取り" : "";
+    $("verdict").hidden = !v.result;
+    if (v.result) {
+      $("verdict").dataset.side = v.result.winner === null ? "draw" : v.result.winner === 0 ? "bottom" : "top";
+      $("vWinner").textContent = outcome(v.result);
+      $("vWhy").textContent = v.result.reason;
+    }
+    for (const id of ["posInput", "showBtn", "resetBtn", "size", "sizeNum", "seeds", "seedsNum",
+      "rule", "stoneMode", "swapBtn"]) $(id).disabled = state.busy;
+    $("swapBtn").disabled = state.busy || Boolean(v.result && state.history.length);
+    $("undoBtn").disabled = state.busy || state.history.length === 0;
+    for (const id of ["pngBtn", "svgBtn", "drawioBtn", "gifGameBtn", "gifMoveBtn"]) {
+      $(id).disabled = state.busy || state.exporting || (id.startsWith("gif") && !state.moves.length);
+    }
+    if (document.activeElement !== posInput) posInput.value = oneLine();
+    const total = v.pits.reduce((a, b) => a + b, 0);
+    $("readout").textContent = "片側 " + v.n + " ポケット ｜ 石の合計 " + total + " ｜ 手数 " + state.moves.length;
+    $("ruleHint").textContent = RULE_HINTS[v.rule];
+    source.textContent = state.fmt === "text" ? toText() : state.fmt === "svg" ? svgSource(v) : toDrawio(v);
+    if (state.pane === "analysis") renderAnalysis(v);
+  }
+
+  function renderAnalysis(view) {
+    analysis.replaceChildren();
+    if (state.busy || view.result) {
+      analysisText = state.busy ? "種まき中" : "後続局面なし（" + outcome(view.result) + "）";
+      analysis.textContent = analysisText;
+      return;
+    }
+    const list = [];
+    const grid = document.createElement("div");
+    grid.className = "succgrid";
+    for (let i = 1; i <= cells(view.n); i++) {
+      if (!legalIn(i, view)) continue;
+      const { next } = move(view, i);
+      const summary = next.extra ? "連続着手" : endCaption(next);
+      const card = document.createElement("article");
+      card.className = "succ" + (next.result ? " terminal" : "");
+      const head = document.createElement("div");
+      head.className = "succhead";
+      head.textContent = "ポケット " + i + " ｜ " + summary;
+      const board = document.createElement("div");
+      board.className = "succboard";
+      board.appendChild(buildSVG(next));
+      const foot = document.createElement("div");
+      foot.className = "succfoot";
+      const row = document.createElement("span");
+      row.className = "line";
+      row.textContent = next.pits.join(" ");
+      const png = document.createElement("button");
+      png.textContent = "PNG";
+      png.disabled = state.exporting;
+      png.addEventListener("click", () => saveImage("png", next));
+      const go = document.createElement("button");
+      go.textContent = "この局面へ";
+      go.addEventListener("click", () => play(i, false));
+      foot.append(row, png, go);
+      card.append(head, board, foot);
+      grid.appendChild(card);
+      list.push(i + "\t" + summary + "\t" + row.textContent);
+    }
+    analysis.appendChild(grid);
+    analysisText = ["# " + RULES[view.rule] + " / 手番 " + SIDE[view.turn], ...list].join("\n");
+  }
+
+  function setPosition(pits, turn) {
+    Object.assign(state, { pits, turn, last: -1, extra: false, extraCount: 0,
+      result: null, captured: 0, moves: [], history: [] });
+    state.result = loadedResult(viewOf());
+    posInput.value = oneLine();
+    render();
+  }
+
+  function resetGame() {
+    const pits = Array.from({ length: cells(state.n) }, (_, i) =>
+      (i + 1) % (state.n + 1) === 0 ? 0 : state.seeds);
+    setPosition(pits, 0);
+    setMsg("");
+  }
+
+  function loadPosition() {
+    const parts = posInput.value.trim().split(/[\s,]+/);
+    if (parts.length !== cells(state.n) || parts.some(value => !/^\d+$/.test(value))) {
+      setMsg(cells(state.n) + " 個の非負整数を空白区切りで入力してください。", "err");
+      return;
+    }
+    const pits = parts.map(Number);
+    const total = pits.reduce((sum, value) => sum + value, 0);
+    if (total < 1 || total > 0xffffffff) {
+      setMsg("石の合計は 1〜4,294,967,295 個にしてください。", "err");
+      return;
+    }
+    setPosition(pits, state.turn);
+    setMsg("局面を読み込みました。", "ok");
+  }
+
+  function bindPair(rangeId, numId, valId, key) {
+    const range = $(rangeId), num = $(numId), value = $(valId);
+    function set(input) {
+      const count = input.value === "" ? state[key]
+        : Math.max(Number(num.min), Math.min(Number(num.max), Math.round(Number(input.value))));
+      range.value = count;
+      num.value = count;
+      value.textContent = count;
+      if (state[key] !== count) {
+        state[key] = count;
+        resetGame();
+      }
+    }
+    range.addEventListener("input", () => set(range));
+    num.addEventListener("change", () => set(num));
+  }
+  bindPair("size", "sizeNum", "sizeVal", "n");
+  bindPair("seeds", "seedsNum", "seedsVal", "seeds");
+
+  $("rule").addEventListener("change", event => { state.rule = event.target.value; resetGame(); });
+  $("stoneMode").addEventListener("change", event => { state.stoneMode = event.target.value; render(); });
+  $("showBtn").addEventListener("click", loadPosition);
+  posInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); loadPosition(); }
+  });
+  $("resetBtn").addEventListener("click", resetGame);
+  $("undoBtn").addEventListener("click", undo);
+  $("swapBtn").addEventListener("click", () => setPosition(state.pits.slice(), 1 - state.turn));
+  for (const format of ["png", "svg", "drawio"]) $(format + "Btn").addEventListener("click", () => saveImage(format));
+  $("gifGameBtn").addEventListener("click", exportGameGIF);
+  $("gifMoveBtn").addEventListener("click", exportMoveGIF);
+
+  const ptabs = [...document.querySelectorAll(".ptab")];
+  ptabs.forEach(tab => tab.addEventListener("click", () => {
+    state.pane = tab.dataset.pane;
+    ptabs.forEach(item => item.setAttribute("aria-selected", String(item === tab)));
+    $("panePlay").hidden = state.pane !== "play";
+    $("paneAnalysis").hidden = state.pane !== "analysis";
+    render();
+  }));
+  $("anaRefresh").addEventListener("click", render);
+
+  const tabs = [...document.querySelectorAll(".tab")];
+  tabs.forEach(tab => tab.addEventListener("click", () => {
+    tabs.forEach(item => item.setAttribute("aria-selected", String(item === tab)));
+    state.fmt = tab.dataset.fmt;
+    render();
+  }));
+
+  function bindCopy(id, getText) {
+    const button = $(id), label = button.textContent;
+    let timer;
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(getText());
+        button.textContent = "コピーしました";
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(id === "copyBtn" ? source : analysis);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        button.textContent = "テキストを選択しました";
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => { button.textContent = label; }, 1600);
+    });
+  }
+  bindCopy("copyBtn", () => source.textContent);
+  bindCopy("anaCopy", () => analysisText);
+
+  resetGame();
+})();
+</script>
+</body>
+</html>
