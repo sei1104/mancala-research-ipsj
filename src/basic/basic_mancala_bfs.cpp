@@ -15,12 +15,12 @@
 namespace {
 
 using mancala::Options;
-using mancala::State;
 using mancala::StateSet;
 using mancala::SuccessorGenerator;
 
+template <typename Key>
 struct SearchResult {
-  StateSet visited;
+  StateSet<Key> visited;
   std::size_t depth = 0;
   std::uint64_t edges = 0;
   std::uint64_t extra_turn_edges = 0;
@@ -52,26 +52,30 @@ Options parse_options(int argc, char *argv[]) {
   return options;
 }
 
-void print_progress(const SearchResult &result, std::size_t queued) {
+template <typename Key>
+void print_progress(const SearchResult<Key> &result, std::size_t queued) {
   std::clog << "states = " << result.visited.size() << " | edges = " << result.edges
             << " | duplicate edges = " << result.duplicate_edges()
             << " | queue = " << queued << std::endl;
 }
 
-SearchResult enumerate(const Options &options) {
-  const State initial(2 * options.pits, options.stones);
+template <typename Codec>
+SearchResult<typename Codec::Key> enumerate(const Options &options,
+                                            const Codec &codec) {
+  using Key = typename Codec::Key;
+  const Key initial = codec.initial(options.stones);
 
-  SearchResult result;
-  std::vector<const State *> current{&*result.visited.insert(initial).first};
-  std::vector<const State *> next;
-  SuccessorGenerator successors(options.pits);
+  SearchResult<Key> result;
+  std::vector<const Key *> current{&*result.visited.insert(initial).first};
+  std::vector<const Key *> next;
+  SuccessorGenerator successors(options.pits, codec);
   std::size_t expanded = 0;
   auto next_report = ProgressClock::now() + progress_interval;
 
   for (;;) {
-    for (const State *state : current) {
+    for (const Key *state : current) {
       const bool has_legal_move = successors.expand(
-          *state, options.end_rule, [&](const State &candidate, bool extra_turn) {
+          *state, options.end_rule, [&](const Key &candidate, bool extra_turn) {
             ++result.edges;
             result.extra_turn_edges += extra_turn;
             const auto [position, inserted] = result.visited.insert(candidate);
@@ -119,20 +123,22 @@ int main(int argc, char *argv[]) {
   try {
     const auto started = unix_time();
     const Options options = parse_options(argc, argv);
-    const SearchResult result = enumerate(options);
-    const auto finished = unix_time();
-    const double elapsed = std::difftime(finished.tv_sec, started.tv_sec) +
-                           (finished.tv_nsec - started.tv_nsec) / 1e9;
+    mancala::with_state_codec(options, [&](const auto &codec) {
+      const auto result = enumerate(options, codec);
+      const auto finished = unix_time();
+      const double elapsed = std::difftime(finished.tv_sec, started.tv_sec) +
+                             (finished.tv_nsec - started.tv_nsec) / 1e9;
 
-    print_progress(result, 0);
-    std::cout << "state_count=" << result.visited.size() << '\n'
-              << "edges=" << result.edges << '\n'
-              << "duplicate_edges=" << result.duplicate_edges() << '\n'
-              << "extra_turn_edges=" << result.extra_turn_edges << '\n'
-              << "terminal_states=" << result.terminal_states << '\n'
-              << "bfs_depth=" << result.depth << '\n'
-              << "elapsed_seconds=" << std::fixed << std::setprecision(9)
-              << elapsed << '\n';
+      print_progress(result, 0);
+      std::cout << "state_count=" << result.visited.size() << '\n'
+                << "edges=" << result.edges << '\n'
+                << "duplicate_edges=" << result.duplicate_edges() << '\n'
+                << "extra_turn_edges=" << result.extra_turn_edges << '\n'
+                << "terminal_states=" << result.terminal_states << '\n'
+                << "bfs_depth=" << result.depth << '\n'
+                << "elapsed_seconds=" << std::fixed << std::setprecision(9)
+                << elapsed << '\n';
+    });
   } catch (const std::invalid_argument &error) {
     std::cerr << error.what() << '\n' << usage;
     return 2;

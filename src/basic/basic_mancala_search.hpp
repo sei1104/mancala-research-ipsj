@@ -25,19 +25,116 @@ struct Options {
 };
 
 // The first half contains the mover's pits and the second half the opponent's.
-using State = std::vector<StoneCount>;
+using PitCounts = std::vector<StoneCount>;
 
 struct StateHash {
-  std::uint64_t operator()(const State &state) const noexcept {
+  std::uint64_t operator()(const PitCounts &state) const noexcept {
     std::uint64_t hash = 14695981039346656037ULL;
     for (const StoneCount stones : state) {
       hash = (hash ^ stones) * 1099511628211ULL;
     }
     return hash;
   }
+
+  std::uint64_t operator()(std::uint64_t key) const noexcept {
+    // Mix the high bits into the low bits before assigning an owner rank.
+    key = (key ^ (key >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    key = (key ^ (key >> 27)) * 0x94d049bb133111ebULL;
+    return key ^ (key >> 31);
+  }
 };
 
-using StateSet = std::unordered_set<State, StateHash>;
+template <typename Key>
+using StateSet = std::unordered_set<Key, StateHash>;
+
+class ArrayStateCodec {
+ public:
+  using Key = PitCounts;
+
+  explicit ArrayStateCodec(std::size_t pits) : pits_(pits) {}
+
+  Key initial(StoneCount stones) const { return Key(2 * pits_, stones); }
+
+  void decode(const Key &key, StoneCount *own, StoneCount *opponent) const {
+    std::copy_n(key.data(), pits_, own);
+    std::copy_n(key.data() + pits_, pits_, opponent);
+  }
+
+  void encode(const StoneCount *own, const StoneCount *opponent, Key &key) const {
+    std::copy_n(own, pits_, key.data());
+    std::copy_n(opponent, pits_, key.data() + pits_);
+  }
+
+ private:
+  std::size_t pits_;
+};
+
+class PackedStateCodec {
+ public:
+  using Key = std::uint64_t;
+
+  explicit PackedStateCodec(const Options &options)
+      : pits_(options.pits),
+        bits_(bit_width(2ULL * options.pits * options.stones)),
+        mask_((Key{1} << bits_) - 1) {}
+
+  bool fits() const { return 2ULL * pits_ * bits_ <= 64; }
+
+  Key initial(StoneCount stones) const {
+    Key key = 0;
+    for (std::size_t i = 0; i < 2 * pits_; ++i) {
+      key = (key << bits_) | stones;
+    }
+    return key;
+  }
+
+  void decode(Key key, StoneCount *own, StoneCount *opponent) const {
+    unpack_side(key, own);
+    unpack_side(key, opponent);
+  }
+
+  void encode(const StoneCount *own, const StoneCount *opponent, Key &key) const {
+    key = pack_side(own) | (pack_side(opponent) << (pits_ * bits_));
+  }
+
+ private:
+  static unsigned bit_width(Key stones) {
+    unsigned bits = 0;
+    for (; stones != 0; stones >>= 1) {
+      ++bits;
+    }
+    return bits;
+  }
+
+  Key pack_side(const StoneCount *pits) const {
+    Key key = 0;
+    for (std::size_t i = pits_; i != 0; --i) {
+      key = (key << bits_) | pits[i - 1];
+    }
+    return key;
+  }
+
+  void unpack_side(Key &key, StoneCount *pits) const {
+    for (std::size_t i = 0; i < pits_; ++i) {
+      pits[i] = static_cast<StoneCount>(key & mask_);
+      key >>= bits_;
+    }
+  }
+
+  std::size_t pits_;
+  unsigned bits_;
+  Key mask_;
+};
+
+template <typename Run>
+void with_state_codec(const Options &options, Run run) {
+  const PackedStateCodec packed(options);
+  if (packed.fits()) {
+    run(packed);
+  } else {
+    run(ArrayStateCodec(options.pits));
+  }
+}
 
 inline StoneCount positive_integer(std::string_view text) {
   StoneCount value = 0;
@@ -98,17 +195,20 @@ inline std::size_t sow(std::vector<StoneCount> &cells, std::size_t selected) {
   return landing;
 }
 
+template <typename Codec>
 class SuccessorGenerator {
  public:
-  explicit SuccessorGenerator(std::size_t pits)
-      : pits_(pits), side_width_(pits + 1), board_(2 * side_width_, 0),
-        sown_(board_.size()), candidate_(2 * pits) {}
+  using Key = typename Codec::Key;
+
+  SuccessorGenerator(std::size_t pits, const Codec &codec)
+      : pits_(pits), side_width_(pits + 1), codec_(codec),
+        board_(2 * side_width_, 0), sown_(board_.size()),
+        candidate_(codec_.initial(0)) {}
 
   template <typename Emit>
-  bool expand(const State &state, EndRule end_rule, Emit emit) {
+  bool expand(const Key &state, EndRule end_rule, Emit emit) {
     // Stores are part of the sowing ring. Only the pits persist in the key.
-    std::copy_n(state.begin(), pits_, board_.begin());
-    std::copy_n(state.begin() + pits_, pits_, board_.begin() + side_width_);
+    codec_.decode(state, board_.data(), board_.data() + side_width_);
     bool has_legal_move = false;
     for (std::size_t pit = 0; pit < pits_; ++pit) {
       if (board_[pit] == 0) {
@@ -125,10 +225,10 @@ class SuccessorGenerator {
       // On handoff, put the new mover's pits first. For an immediate win,
       // leave the empty pits first so the terminal state has no legal moves.
       const bool handoff = !wins && !extra_turn;
-      const auto own = sown_.begin();
+      const auto own = sown_.data();
       const auto opponent = own + side_width_;
-      std::copy_n(handoff ? opponent : own, pits_, candidate_.begin());
-      std::copy_n(handoff ? own : opponent, pits_, candidate_.begin() + pits_);
+      codec_.encode(handoff ? opponent : own, handoff ? own : opponent,
+                    candidate_);
       emit(candidate_, extra_turn);
     }
     return has_legal_move;
@@ -137,9 +237,10 @@ class SuccessorGenerator {
  private:
   std::size_t pits_;
   std::size_t side_width_;
-  State board_;
-  State sown_;
-  State candidate_;
+  Codec codec_;
+  PitCounts board_;
+  PitCounts sown_;
+  Key candidate_;
 };
 
 } // namespace mancala

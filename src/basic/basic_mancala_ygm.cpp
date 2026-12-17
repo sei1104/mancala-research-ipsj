@@ -13,7 +13,6 @@
 
 namespace {
 
-using mancala::State;
 using mancala::StateHash;
 using mancala::StateSet;
 
@@ -49,11 +48,12 @@ Options parse_options(int argc, char *argv[]) {
   return options;
 }
 
+template <typename Key>
 struct LocalSearch {
-  StateSet visited;
-  std::vector<const State *> next;
+  StateSet<Key> visited;
+  std::vector<const Key *> next;
 
-  void discover(const State &state) {
+  void discover(const Key &state) {
     const auto [position, inserted] = visited.insert(state);
     if (inserted) {
       // Rehashing preserves pointers to stored states.
@@ -62,17 +62,23 @@ struct LocalSearch {
   }
 };
 
-int owner(const State &state, int rank_count) {
+template <typename Key>
+int owner(const Key &state, int rank_count) {
   return static_cast<int>(StateHash{}(state) % rank_count);
 }
 
-void dump_states(const std::string &prefix, int rank, const StateSet &visited) {
+template <typename Codec>
+void dump_states(const std::string &prefix, int rank,
+                 const StateSet<typename Codec::Key> &visited, std::size_t pits,
+                 const Codec &codec) {
   const std::string path = prefix + ".rank" + std::to_string(rank) + ".txt";
   std::ofstream out(path);
   if (!out) {
     throw std::runtime_error("Could not open state dump: " + path);
   }
-  for (const State &state : visited) {
+  mancala::PitCounts state(2 * pits);
+  for (const auto &key : visited) {
+    codec.decode(key, state.data(), state.data() + pits);
     out << state.front();
     for (std::size_t i = 1; i < state.size(); ++i) {
       out << ' ' << state[i];
@@ -85,15 +91,17 @@ void dump_states(const std::string &prefix, int rank, const StateSet &visited) {
   }
 }
 
-void enumerate(ygm::comm &world, const Options &options) {
+template <typename Codec>
+void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
+  using Key = typename Codec::Key;
   const MPI_Comm mpi_comm = world.get_mpi_comm();
   const int rank = world.rank();
   const int ranks = world.size();
-  LocalSearch local;
+  LocalSearch<Key> local;
   const auto local_ptr = world.make_ygm_ptr(local);
-  mancala::SuccessorGenerator successors(options.game.pits);
-  const State initial(2 * options.game.pits, options.game.stones);
-  std::vector<const State *> current;
+  mancala::SuccessorGenerator successors(options.game.pits, codec);
+  const Key initial = codec.initial(options.game.stones);
+  std::vector<const Key *> current;
   std::uint64_t edges = 0;
   std::uint64_t extra_turn_edges = 0;
   std::uint64_t terminals = 0;
@@ -115,10 +123,10 @@ void enumerate(ygm::comm &world, const Options &options) {
     if (options.metrics && world.rank0()) {
       std::clog << "depth=" << depth << " frontier=" << width << '\n';
     }
-    for (const State *state : current) {
+    for (const Key *state : current) {
       const bool has_legal_move = successors.expand(
           *state, options.game.end_rule,
-          [&](const State &candidate, bool extra_turn) {
+          [&](const Key &candidate, bool extra_turn) {
             ++edges;
             extra_turn_edges += extra_turn;
             const int destination = owner(candidate, ranks);
@@ -133,7 +141,7 @@ void enumerate(ygm::comm &world, const Options &options) {
               }
               world.async(
                   destination,
-                  [](ygm::ygm_ptr<LocalSearch> target, const State &key) {
+                  [](ygm::ygm_ptr<LocalSearch<Key>> target, const Key &key) {
                     target->discover(key);
                   },
                   local_ptr, candidate);
@@ -168,7 +176,8 @@ void enumerate(ygm::comm &world, const Options &options) {
   MPI_Reduce(&local_elapsed, &elapsed, 1, MPI_DOUBLE, MPI_MAX, 0, mpi_comm);
 
   if (!options.dump_prefix.empty()) {
-    dump_states(options.dump_prefix, rank, local.visited);
+    dump_states(options.dump_prefix, rank, local.visited, options.game.pits,
+                codec);
     world.cf_barrier();
   }
   if (options.metrics) {
@@ -215,7 +224,9 @@ int main(int argc, char *argv[]) {
   }
 
   try {
-    enumerate(world, options);
+    mancala::with_state_codec(options.game, [&](const auto &codec) {
+      enumerate(world, options, codec);
+    });
   } catch (const std::exception &error) {
     std::cerr << "Rank " << world.rank() << ": " << error.what() << '\n';
     MPI_Abort(world.get_mpi_comm(), EXIT_FAILURE);

@@ -2,12 +2,23 @@
 
 ## 実行方法
 
-POSIX 環境で、リポジトリのルートから C++17 対応のコンパイラで逐次 BFS をビルドする。
+リポジトリのルートで `make` を実行すると、逐次版と YGM 版を `build/bin/` にビルドする。
+CMake 3.24 以上、C++20 対応のコンパイラ、Open MPI が必要になる。
+YGM はルートの CMake 設定から一度取得し、ビルド用のファイルは `build/_deps/` に置く。
 
 ```sh
-c++ -std=c++17 -O3 -DNDEBUG src/basic/basic_mancala_bfs.cpp -o /tmp/basic_mancala_bfs
-/tmp/basic_mancala_bfs 2 1 --end-rule no_move_loses
-/tmp/basic_mancala_bfs 2 1 --end-rule empty_own_pits_wins
+make -j4
+./build/bin/basic_mancala_bfs 2 1 --end-rule no_move_loses
+mpirun -n 2 ./build/bin/basic_mancala_ygm 2 1 --end-rule no_move_loses
+```
+
+逐次 BFS だけをビルドする場合は、POSIX 環境で C++17 対応のコンパイラを使う。
+
+```sh
+mkdir -p build/bin
+c++ -std=c++17 -O3 -DNDEBUG src/basic/basic_mancala_bfs.cpp -o build/bin/basic_mancala_bfs_standalone
+./build/bin/basic_mancala_bfs_standalone 2 1 --end-rule no_move_loses
+./build/bin/basic_mancala_bfs_standalone 2 1 --end-rule empty_own_pits_wins
 ```
 
 位置引数の `m` は片側の pit 数、`n` は各 pit の初期石数で、どちらも正の整数とする。
@@ -70,6 +81,18 @@ store に蓄積した石数は、合法手・着地点・終局条件に影響�
 `no_move_loses` では着地先で次の手番を決め、その手番側に合法手がない局面を終局とする。
 `empty_own_pits_wins` では撒いた直後に自分の pit が空なら、着手側を先頭に置いたまま終局を記録する。
 どちらの規則でも終局キーの前半はすべて 0 であり、終局から後続局面は生成されない。
+
+### 局面キーのビット詰め
+
+逐次 BFS と YGM 版は、総石数 `S = 2mn` を表せるビット数を各 pit に割り当てる。
+全 `2m` 個の pit が 64 ビット以内に収まる場合は、先頭の pit から下位ビット順に詰めて
+`uint64_t` 1 個で格納する。64 ビットを超える場合は石数の配列を使う。
+展開する局面は着手計算用の配列に一度復元し、各後続局面は訪問済み判定の前に局面キーへ変換する。
+
+YGM 版は、後続局面のキーをハッシュで決まる担当ランクに送り、担当ランクで重複を除く。
+ビット詰めの場合は整数キーを送信する。キー表現によって担当ランクや通信先別の件数は変わり得る。
+各層の非同期送信を完了してから次層の局面数を全ランクで集計し、合計が 0 のとき探索を終了する。
+`--dump-states` はどちらの表現でも、従来どおり各 pit の石数を並べたテキストを出力する。
 
 ## 先行実装との対応
 
