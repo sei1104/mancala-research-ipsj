@@ -69,8 +69,9 @@ int main(int argc, char *argv[]) {
     if (!options.dump_prefix.empty()) {
       kalah::dump_states(options.dump_prefix + ".txt", result.visited);
     }
-    kalah::print_bfs_result(std::cout, result.counts, result.visited.size(),
-                            result.depth, elapsed.count());
+    kalah::report_bfs_result(
+        options, "kalah_bfs", search_report::sequential_resources(),
+        result.counts, result.visited.size(), result.depth, elapsed.count());
   } catch (const std::invalid_argument &error) {
     std::cerr << error.what() << '\n' << usage;
     return 2;

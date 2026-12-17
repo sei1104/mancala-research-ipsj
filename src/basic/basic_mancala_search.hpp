@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <bitset>
 #include <charconv>
 #include <cstdint>
 #include <iostream>
@@ -26,6 +27,7 @@ struct Options {
 
 // The first half contains the mover's pits and the second half the opponent's.
 using PitCounts = std::vector<StoneCount>;
+using PackedState = std::bitset<64>;
 
 struct StateHash {
   std::uint64_t operator()(const PitCounts &state) const noexcept {
@@ -36,8 +38,9 @@ struct StateHash {
     return hash;
   }
 
-  std::uint64_t operator()(std::uint64_t key) const noexcept {
+  std::uint64_t operator()(const PackedState &state) const noexcept {
     // Mix the high bits into the low bits before assigning an owner rank.
+    std::uint64_t key = state.to_ullong();
     key = (key ^ (key >> 30)) * 0xbf58476d1ce4e5b9ULL;
     key = (key ^ (key >> 27)) * 0x94d049bb133111ebULL;
     return key ^ (key >> 31);
@@ -71,34 +74,35 @@ class ArrayStateCodec {
 
 class PackedStateCodec {
  public:
-  using Key = std::uint64_t;
+  using Key = PackedState;
 
   explicit PackedStateCodec(const Options &options)
       : pits_(options.pits),
         bits_(bit_width(2ULL * options.pits * options.stones)),
-        mask_((Key{1} << bits_) - 1) {}
+        mask_((std::uint64_t{1} << bits_) - 1) {}
 
   bool fits() const { return 2ULL * pits_ * bits_ <= 64; }
 
   Key initial(StoneCount stones) const {
-    Key key = 0;
+    std::uint64_t key = 0;
     for (std::size_t i = 0; i < 2 * pits_; ++i) {
       key = (key << bits_) | stones;
     }
-    return key;
+    return Key{key};
   }
 
-  void decode(Key key, StoneCount *own, StoneCount *opponent) const {
-    unpack_side(key, own);
-    unpack_side(key, opponent);
+  void decode(const Key &key, StoneCount *own, StoneCount *opponent) const {
+    std::uint64_t bits = key.to_ullong();
+    unpack_side(bits, own);
+    unpack_side(bits, opponent);
   }
 
   void encode(const StoneCount *own, const StoneCount *opponent, Key &key) const {
-    key = pack_side(own) | (pack_side(opponent) << (pits_ * bits_));
+    key = Key{pack_side(own) | (pack_side(opponent) << (pits_ * bits_))};
   }
 
  private:
-  static unsigned bit_width(Key stones) {
+  static unsigned bit_width(std::uint64_t stones) {
     unsigned bits = 0;
     for (; stones != 0; stones >>= 1) {
       ++bits;
@@ -106,15 +110,15 @@ class PackedStateCodec {
     return bits;
   }
 
-  Key pack_side(const StoneCount *pits) const {
-    Key key = 0;
+  std::uint64_t pack_side(const StoneCount *pits) const {
+    std::uint64_t key = 0;
     for (std::size_t i = pits_; i != 0; --i) {
       key = (key << bits_) | pits[i - 1];
     }
     return key;
   }
 
-  void unpack_side(Key &key, StoneCount *pits) const {
+  void unpack_side(std::uint64_t &key, StoneCount *pits) const {
     for (std::size_t i = 0; i < pits_; ++i) {
       pits[i] = static_cast<StoneCount>(key & mask_);
       key >>= bits_;
@@ -123,7 +127,7 @@ class PackedStateCodec {
 
   std::size_t pits_;
   unsigned bits_;
-  Key mask_;
+  std::uint64_t mask_;
 };
 
 template <typename Run>

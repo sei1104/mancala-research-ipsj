@@ -1,10 +1,9 @@
-#include "basic_mancala_search.hpp"
+#include "basic_mancala_result.hpp"
 
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
-#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -130,14 +129,10 @@ int main(int argc, char *argv[]) {
                              (finished.tv_nsec - started.tv_nsec) / 1e9;
 
       print_progress(result, 0);
-      std::cout << "state_count=" << result.visited.size() << '\n'
-                << "edges=" << result.edges << '\n'
-                << "duplicate_edges=" << result.duplicate_edges() << '\n'
-                << "extra_turn_edges=" << result.extra_turn_edges << '\n'
-                << "terminal_states=" << result.terminal_states << '\n'
-                << "bfs_depth=" << result.depth << '\n'
-                << "elapsed_seconds=" << std::fixed << std::setprecision(9)
-                << elapsed << '\n';
+      mancala::report_bfs_result(
+          options, "basic_mancala_bfs", search_report::sequential_resources(),
+          {result.visited.size(), result.edges, result.extra_turn_edges,
+           result.terminal_states, result.depth, elapsed});
     });
   } catch (const std::invalid_argument &error) {
     std::cerr << error.what() << '\n' << usage;

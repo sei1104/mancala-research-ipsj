@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../search_report.hpp"
 #include "kalah_rules.hpp"
 
 #include <fstream>
@@ -52,12 +53,14 @@ struct BfsCounts {
   }
 };
 
-inline void print_bfs_result(std::ostream &out, const BfsCounts &counts,
-                             std::uint64_t states, std::uint64_t depth,
-                             double elapsed) {
+inline void report_bfs_result(const BfsOptions &options, std::string_view program,
+                              const search_report::Resources &resources,
+                              const BfsCounts &counts, std::uint64_t states,
+                              std::uint64_t depth, double elapsed) {
   // Exactly one edge discovered each state other than the root.
   const auto duplicate_edges = counts.edges - (states - 1);
   const auto terminal_states = counts.south_wins + counts.north_wins + counts.draws;
+  std::ostringstream out;
   out << "state_count=" << states << '\n'
       << "edges=" << counts.edges << '\n'
       << "duplicate_edges=" << duplicate_edges << '\n'
@@ -68,6 +71,12 @@ inline void print_bfs_result(std::ostream &out, const BfsCounts &counts,
       << "draws=" << counts.draws << '\n'
       << "bfs_depth=" << depth << '\n'
       << "elapsed_seconds=" << std::fixed << std::setprecision(9) << elapsed << '\n';
+
+  const std::string summary = out.str();
+  std::cout << summary;
+  const auto &setup = options.setup;
+  search_report::save({setup.pits, setup.stones, "kalah", "kalah", {}}, program,
+                      resources, summary, {!options.dump_prefix.empty()});
 }
 
 inline void dump_states(const std::string &path, const StateSet &visited) {

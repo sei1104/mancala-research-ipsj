@@ -1,3 +1,4 @@
+#include "../mpi_search_resources.hpp"
 #include "kalah_bfs.hpp"
 
 #include <array>
@@ -117,10 +118,12 @@ void enumerate(ygm::comm &world, const kalah::BfsOptions &options) {
                        local.visited);
     world.cf_barrier();
   }
+  const auto resources = search_report::mpi_resources(world);
   if (world.rank0()) {
     const auto [states, edges, extra_turns, south, north, draws] = totals;
-    kalah::print_bfs_result(std::cout, {edges, extra_turns, south, north, draws},
-                            states, depth, elapsed);
+    kalah::report_bfs_result(options, "kalah_ygm", resources,
+                             {edges, extra_turns, south, north, draws}, states,
+                             depth, elapsed);
   }
 }
 

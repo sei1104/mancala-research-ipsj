@@ -38,3 +38,8 @@ target_link_libraries(basic_mancala_ygm PRIVATE ygm::ygm MPI::MPI_CXX)
 add_executable(kalah_ygm src/kalah/kalah_ygm.cpp)
 target_compile_features(kalah_ygm PRIVATE cxx_std_20)
 target_link_libraries(kalah_ygm PRIVATE ygm::ygm MPI::MPI_CXX)
+
+foreach(target IN ITEMS basic_mancala_bfs basic_mancala_ygm kalah_bfs kalah_ygm)
+    target_compile_definitions(${target} PRIVATE
+        MANCALA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+endforeach()

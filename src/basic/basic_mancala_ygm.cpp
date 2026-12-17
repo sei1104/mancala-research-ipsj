@@ -1,11 +1,12 @@
-#include "basic_mancala_search.hpp"
+#include "../mpi_search_resources.hpp"
+#include "basic_mancala_result.hpp"
 
 #include <array>
 #include <cstdlib>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <type_traits>
 
 #include <cereal/types/vector.hpp>
 #include <mpi.h>
@@ -67,6 +68,15 @@ int owner(const Key &state, int rank_count) {
   return static_cast<int>(StateHash{}(state) % rank_count);
 }
 
+std::uint64_t wire_key(const mancala::PackedState &state) {
+  return state.to_ullong();
+}
+
+const mancala::PitCounts &wire_key(const mancala::PitCounts &state) {
+  return state;
+}
+
+
 template <typename Codec>
 void dump_states(const std::string &prefix, int rank,
                  const StateSet<typename Codec::Key> &visited, std::size_t pits,
@@ -92,6 +102,7 @@ void dump_states(const std::string &prefix, int rank,
 }
 
 template <typename Codec>
+
 void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
   using Key = typename Codec::Key;
   const MPI_Comm mpi_comm = world.get_mpi_comm();
@@ -101,6 +112,7 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
   const auto local_ptr = world.make_ygm_ptr(local);
   mancala::SuccessorGenerator successors(options.game.pits, codec);
   const Key initial = codec.initial(options.game.stones);
+  using WireKey = std::decay_t<decltype(wire_key(initial))>;
   std::vector<const Key *> current;
   std::uint64_t edges = 0;
   std::uint64_t extra_turn_edges = 0;
@@ -141,10 +153,10 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
               }
               world.async(
                   destination,
-                  [](ygm::ygm_ptr<LocalSearch<Key>> target, const Key &key) {
+                  [](ygm::ygm_ptr<LocalSearch<Key>> target, const WireKey &key) {
                     target->discover(key);
                   },
-                  local_ptr, candidate);
+                  local_ptr, wire_key(candidate));
             }
           });
       terminals += !has_legal_move;
@@ -189,16 +201,13 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
             << " layer_sync_seconds=" << layer_sync_seconds << '\n';
     std::clog << metrics.str();
   }
+  const auto resources = search_report::mpi_resources(world);
   if (world.rank0()) {
     const auto [states, all_edges, all_extra_turns, all_terminals] = total;
-    std::cout << "state_count=" << states << '\n'
-              << "edges=" << all_edges << '\n'
-              << "duplicate_edges=" << all_edges - (states - 1) << '\n'
-              << "extra_turn_edges=" << all_extra_turns << '\n'
-              << "terminal_states=" << all_terminals << '\n'
-              << "bfs_depth=" << depth << '\n'
-              << "elapsed_seconds=" << std::fixed << std::setprecision(9)
-              << elapsed << '\n';
+    mancala::report_bfs_result(
+        options.game, "basic_mancala_ygm", resources,
+        {states, all_edges, all_extra_turns, all_terminals, depth, elapsed},
+        {!options.dump_prefix.empty(), options.metrics});
   }
 }
 
