@@ -68,7 +68,8 @@ int main(int argc, char *argv[]) {
 
   std::size_t m = 0;
   std::size_t n = 0;
-  if (!parse_count(argv[1], m) || !parse_count(argv[2], n) || m == 0 || n == 0) {
+  if (!parse_count(argv[1], m) || !parse_count(argv[2], n) || m == 0 ||
+      n == 0) {
     std::cerr << "m and n must be positive integers.\n";
     return 1;
   }

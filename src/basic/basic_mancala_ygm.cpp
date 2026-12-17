@@ -1,4 +1,4 @@
-#include "../basic/basic_mancala_search.hpp"
+#include "basic_mancala_search.hpp"
 
 #include <array>
 #include <cstdlib>
