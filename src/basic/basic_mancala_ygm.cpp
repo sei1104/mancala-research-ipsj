@@ -1,5 +1,6 @@
 #include "../mpi_search_resources.hpp"
 #include "basic_mancala_result.hpp"
+#include "basic_mancala_wide_key.hpp"
 
 #include <array>
 #include <cstdlib>
@@ -7,7 +8,10 @@
 #include <iostream>
 #include <sstream>
 #include <type_traits>
+#include <unordered_map>
+#include <variant>
 
+#include <cereal/types/array.hpp>
 #include <cereal/types/vector.hpp>
 #include <mpi.h>
 #include <ygm/comm.hpp>
@@ -15,7 +19,24 @@
 namespace {
 
 using mancala::StateHash;
-using mancala::StateSet;
+
+struct KeyHash {
+  std::uint64_t operator()(const mancala::PackedState &key) const noexcept {
+    return StateHash{}(key);
+  }
+
+  template <typename Words>
+  std::uint64_t operator()(const Words &key) const noexcept {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const std::uint64_t word : key) {
+      hash = (hash ^ word) * 1099511628211ULL;
+    }
+    return StateHash{}(mancala::PackedState{hash});
+  }
+};
+
+template <typename Key>
+using VisitedMap = std::unordered_map<Key, std::monostate, KeyHash>;
 
 constexpr std::string_view usage =
     "Usage: basic_mancala_ygm M N "
@@ -49,37 +70,34 @@ Options parse_options(int argc, char *argv[]) {
   return options;
 }
 
-template <typename Key>
-struct LocalSearch {
-  StateSet<Key> visited;
+template <typename Key> struct LocalSearch {
+  VisitedMap<Key> visited;
   std::vector<const Key *> next;
 
   void discover(const Key &state) {
-    const auto [position, inserted] = visited.insert(state);
+    const auto [position, inserted] = visited.try_emplace(state);
     if (inserted) {
       // Rehashing preserves pointers to stored states.
-      next.push_back(&*position);
+      next.push_back(&position->first);
     }
   }
 };
 
-template <typename Key>
-int owner(const Key &state, int rank_count) {
-  return static_cast<int>(StateHash{}(state) % rank_count);
+template <typename Key> int owner(const Key &state, int rank_count) {
+  return static_cast<int>(KeyHash{}(state) % rank_count);
 }
 
 std::uint64_t wire_key(const mancala::PackedState &state) {
   return state.to_ullong();
 }
 
-const mancala::PitCounts &wire_key(const mancala::PitCounts &state) {
+template <typename Key> const Key &wire_key(const Key &state) {
   return state;
 }
 
-
 template <typename Codec>
 void dump_states(const std::string &prefix, int rank,
-                 const StateSet<typename Codec::Key> &visited, std::size_t pits,
+                 const VisitedMap<typename Codec::Key> &visited, std::size_t pits,
                  const Codec &codec) {
   const std::string path = prefix + ".rank" + std::to_string(rank) + ".txt";
   std::ofstream out(path);
@@ -87,8 +105,8 @@ void dump_states(const std::string &prefix, int rank,
     throw std::runtime_error("Could not open state dump: " + path);
   }
   mancala::PitCounts state(2 * pits);
-  for (const auto &key : visited) {
-    codec.decode(key, state.data(), state.data() + pits);
+  for (const auto &entry : visited) {
+    codec.decode(entry.first, state.data(), state.data() + pits);
     out << state.front();
     for (std::size_t i = 1; i < state.size(); ++i) {
       out << ' ' << state[i];
@@ -102,7 +120,6 @@ void dump_states(const std::string &prefix, int rank,
 }
 
 template <typename Codec>
-
 void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
   using Key = typename Codec::Key;
   const MPI_Comm mpi_comm = world.get_mpi_comm();
@@ -153,9 +170,8 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
               }
               world.async(
                   destination,
-                  [](ygm::ygm_ptr<LocalSearch<Key>> target, const WireKey &key) {
-                    target->discover(key);
-                  },
+                  [](ygm::ygm_ptr<LocalSearch<Key>> target,
+                     const WireKey &key) { target->discover(key); },
                   local_ptr, wire_key(candidate));
             }
           });
@@ -233,7 +249,7 @@ int main(int argc, char *argv[]) {
   }
 
   try {
-    mancala::with_state_codec(options.game, [&](const auto &codec) {
+    mancala::with_ygm_state_codec(options.game, [&](const auto &codec) {
       enumerate(world, options, codec);
     });
   } catch (const std::exception &error) {

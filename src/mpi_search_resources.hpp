@@ -11,8 +11,8 @@ namespace search_report {
 
 inline Resources mpi_resources(const ygm::comm &world) {
   const auto local_peak = peak_rss_bytes();
-  const std::array<std::uint64_t, 2> local{
-      local_peak, world.layout().local_id() == 0};
+  const std::array<std::uint64_t, 2> local{local_peak,
+                                           world.layout().local_id() == 0};
   std::array<std::uint64_t, 2> total{};
   std::uint64_t max_peak = 0;
   const MPI_Comm comm = world.get_mpi_comm();
