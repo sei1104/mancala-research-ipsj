@@ -1,4 +1,5 @@
 #include "../mpi_search_resources.hpp"
+#include "basic_mancala_dense_key.hpp"
 #include "basic_mancala_result.hpp"
 #include "basic_mancala_wide_key.hpp"
 
@@ -15,6 +16,7 @@
 #include <cereal/types/vector.hpp>
 #include <mpi.h>
 #include <ygm/comm.hpp>
+#include <ygm/container/array.hpp>
 
 namespace {
 
@@ -70,23 +72,6 @@ Options parse_options(int argc, char *argv[]) {
   return options;
 }
 
-template <typename Key> struct LocalSearch {
-  VisitedMap<Key> visited;
-  std::vector<const Key *> next;
-
-  void discover(const Key &state) {
-    const auto [position, inserted] = visited.try_emplace(state);
-    if (inserted) {
-      // Rehashing preserves pointers to stored states.
-      next.push_back(&position->first);
-    }
-  }
-};
-
-template <typename Key> int owner(const Key &state, int rank_count) {
-  return static_cast<int>(KeyHash{}(state) % rank_count);
-}
-
 std::uint64_t wire_key(const mancala::PackedState &state) {
   return state.to_ullong();
 }
@@ -95,42 +80,129 @@ template <typename Key> const Key &wire_key(const Key &state) {
   return state;
 }
 
-template <typename Codec>
+template <typename Key> class SparseVisited {
+public:
+  using FrontierEntry = const Key *;
+  std::vector<FrontierEntry> next;
+
+  explicit SparseVisited(ygm::comm &world)
+      : world_(world), self_(world.make_ygm_ptr(*this)) {}
+
+  int owner(const Key &state) const { return KeyHash{}(state) % world_.size(); }
+
+  void discover(const Key &state, int destination) {
+    if (destination == world_.rank()) {
+      insert(state);
+    } else {
+      using WireKey = std::decay_t<decltype(wire_key(state))>;
+      world_.async(destination,
+                   [](ygm::ygm_ptr<SparseVisited> target, const WireKey &key) {
+                     target->insert(key);
+                   },
+                   self_, wire_key(state));
+    }
+  }
+
+  static const Key &key(FrontierEntry state) { return *state; }
+  std::uint64_t count() const { return visited_.size(); }
+
+  template <typename Visit> void for_each(Visit visit) {
+    for (const auto &entry : visited_) {
+      visit(entry.first);
+    }
+  }
+
+private:
+  void insert(const Key &state) {
+    const auto [position, inserted] = visited_.try_emplace(state);
+    if (inserted) {
+      // Rehashing preserves pointers to stored states.
+      next.push_back(&position->first);
+    }
+  }
+
+  VisitedMap<Key> visited_;
+  ygm::comm &world_;
+  ygm::ygm_ptr<SparseVisited> self_;
+};
+
+class DenseVisited {
+public:
+  using FrontierEntry = mancala::DenseStateCodec::Key;
+  std::vector<FrontierEntry> next;
+
+  DenseVisited(ygm::comm &world, FrontierEntry size)
+      : visited_(world, FrontierEntry{0}, std::uint8_t{0}),
+        self_(world.make_ygm_ptr(*this)) {
+    visited_.resize(size, std::uint8_t{0});
+  }
+
+  int owner(FrontierEntry state) const {
+    return visited_.partitioner.owner(state);
+  }
+
+  void discover(FrontierEntry state, int) {
+    visited_.async_visit(
+        state,
+        [](FrontierEntry id, std::uint8_t &seen, ygm::ygm_ptr<DenseVisited> target) {
+          if (seen == 0) {
+            seen = 1;
+            target->next.push_back(id);
+            ++target->count_;
+          }
+        },
+        self_);
+  }
+
+  static FrontierEntry key(FrontierEntry state) { return state; }
+  std::uint64_t count() const { return count_; }
+
+  template <typename Visit> void for_each(Visit visit) {
+    visited_.local_for_all([&](FrontierEntry state, const std::uint8_t &seen) {
+      if (seen != 0) {
+        visit(state);
+      }
+    });
+  }
+
+private:
+  ygm::container::array<std::uint8_t, FrontierEntry> visited_;
+  std::uint64_t count_ = 0;
+  ygm::ygm_ptr<DenseVisited> self_;
+};
+
+template <typename Codec, typename Visited>
 void dump_states(const std::string &prefix, int rank,
-                 const VisitedMap<typename Codec::Key> &visited, std::size_t pits,
-                 const Codec &codec) {
+                 Visited &visited, std::size_t pits, const Codec &codec) {
   const std::string path = prefix + ".rank" + std::to_string(rank) + ".txt";
   std::ofstream out(path);
   if (!out) {
     throw std::runtime_error("Could not open state dump: " + path);
   }
   mancala::PitCounts state(2 * pits);
-  for (const auto &entry : visited) {
-    codec.decode(entry.first, state.data(), state.data() + pits);
+  visited.for_each([&](const typename Codec::Key &key) {
+    codec.decode(key, state.data(), state.data() + pits);
     out << state.front();
     for (std::size_t i = 1; i < state.size(); ++i) {
       out << ' ' << state[i];
     }
     out << '\n';
-  }
+  });
   out.close();
   if (!out) {
     throw std::runtime_error("Could not write state dump: " + path);
   }
 }
 
-template <typename Codec>
-void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
+template <typename Codec, typename Visited>
+void enumerate(ygm::comm &world, const Options &options, const Codec &codec,
+               Visited &visited) {
   using Key = typename Codec::Key;
   const MPI_Comm mpi_comm = world.get_mpi_comm();
   const int rank = world.rank();
-  const int ranks = world.size();
-  LocalSearch<Key> local;
-  const auto local_ptr = world.make_ygm_ptr(local);
   mancala::SuccessorGenerator successors(options.game.pits, codec);
   const Key initial = codec.initial(options.game.stones);
-  using WireKey = std::decay_t<decltype(wire_key(initial))>;
-  std::vector<const Key *> current;
+  std::vector<typename Visited::FrontierEntry> current;
   std::uint64_t edges = 0;
   std::uint64_t extra_turn_edges = 0;
   std::uint64_t terminals = 0;
@@ -143,37 +215,33 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
 
   world.cf_barrier();
   const double started = MPI_Wtime();
-  if (owner(initial, ranks) == rank) {
-    local.discover(initial);
-    current.swap(local.next);
+  if (visited.owner(initial) == rank) {
+    visited.discover(initial, rank);
   }
+  world.barrier();
+  current.swap(visited.next);
 
   for (;;) {
     if (options.metrics && world.rank0()) {
       std::clog << "depth=" << depth << " frontier=" << width << '\n';
     }
-    for (const Key *state : current) {
+    for (const auto &state : current) {
       const bool has_legal_move = successors.expand(
-          *state, options.game.end_rule,
+          Visited::key(state), options.game.end_rule,
           [&](const Key &candidate, bool extra_turn) {
             ++edges;
             extra_turn_edges += extra_turn;
-            const int destination = owner(candidate, ranks);
-            if (destination == rank) {
-              same_rank += options.metrics;
-              local.discover(candidate);
-            } else {
-              if (options.metrics) {
+            const int destination = visited.owner(candidate);
+            if (options.metrics) {
+              if (destination == rank) {
+                ++same_rank;
+              } else {
                 const bool is_local = world.layout().is_local(destination);
                 same_node += is_local;
                 other_node += !is_local;
               }
-              world.async(
-                  destination,
-                  [](ygm::ygm_ptr<LocalSearch<Key>> target,
-                     const WireKey &key) { target->discover(key); },
-                  local_ptr, wire_key(candidate));
             }
+            visited.discover(candidate, destination);
           });
       terminals += !has_legal_move;
     }
@@ -181,7 +249,7 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
     // A rank with an empty current layer can still receive new states.
     const double sync_started = options.metrics ? MPI_Wtime() : 0.0;
     world.barrier();
-    const std::uint64_t local_width = local.next.size();
+    const std::uint64_t local_width = visited.next.size();
     MPI_Allreduce(&local_width, &width, 1, MPI_UINT64_T, MPI_SUM, mpi_comm);
     if (options.metrics) {
       layer_sync_seconds += MPI_Wtime() - sync_started;
@@ -189,14 +257,14 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
     if (width == 0) {
       break;
     }
-    current.swap(local.next);
-    local.next.clear();
+    current.swap(visited.next);
+    visited.next.clear();
     ++depth;
   }
   const double local_elapsed = MPI_Wtime() - started;
 
-  const std::array<std::uint64_t, 4> counts{local.visited.size(), edges,
-                                            extra_turn_edges, terminals};
+  const std::array<std::uint64_t, 4> counts{visited.count(), edges,
+                                          extra_turn_edges, terminals};
   std::array<std::uint64_t, 4> total{};
   double elapsed = 0;
   MPI_Reduce(counts.data(), total.data(), counts.size(), MPI_UINT64_T, MPI_SUM,
@@ -204,13 +272,13 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec) {
   MPI_Reduce(&local_elapsed, &elapsed, 1, MPI_DOUBLE, MPI_MAX, 0, mpi_comm);
 
   if (!options.dump_prefix.empty()) {
-    dump_states(options.dump_prefix, rank, local.visited, options.game.pits,
+    dump_states(options.dump_prefix, rank, visited, options.game.pits,
                 codec);
     world.cf_barrier();
   }
   if (options.metrics) {
     std::ostringstream metrics;
-    metrics << "rank=" << rank << " expanded=" << local.visited.size()
+    metrics << "rank=" << rank << " expanded=" << visited.count()
             << " candidates_same_rank=" << same_rank
             << " candidates_same_node=" << same_node
             << " candidates_other_node=" << other_node
@@ -249,9 +317,20 @@ int main(int argc, char *argv[]) {
   }
 
   try {
-    mancala::with_ygm_state_codec(options.game, [&](const auto &codec) {
-      enumerate(world, options, codec);
-    });
+    if (mancala::DenseStateCodec::supports(options.game)) {
+      const mancala::DenseStateCodec codec(options.game);
+      const auto size = codec.state_space_size();
+      world.cerr0("[setup] state_space=", size, " visited_bytes=", size,
+                  " mpi_ranks=", world.size(), "\n");
+      DenseVisited visited(world, size);
+      enumerate(world, options, codec, visited);
+    } else {
+      mancala::with_ygm_state_codec(options.game, [&](const auto &codec) {
+        using Codec = std::decay_t<decltype(codec)>;
+        SparseVisited<typename Codec::Key> visited(world);
+        enumerate(world, options, codec, visited);
+      });
+    }
   } catch (const std::exception &error) {
     std::cerr << "Rank " << world.rank() << ": " << error.what() << '\n';
     MPI_Abort(world.get_mpi_comm(), EXIT_FAILURE);
