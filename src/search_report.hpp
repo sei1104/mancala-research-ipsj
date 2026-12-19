@@ -13,9 +13,11 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #include <sys/file.h>
 #include <sys/resource.h>
+#include <sys/utsname.h>
 
 namespace search_report {
 
@@ -32,6 +34,7 @@ struct Resources {
   int nodes;
   std::uint64_t max_peak_rss_bytes;
   std::uint64_t sum_peak_rss_bytes;
+  std::vector<std::string> hostnames;
 };
 
 struct OutputOptions {
@@ -53,17 +56,24 @@ inline std::uint64_t peak_rss_bytes() {
 
 inline Resources sequential_resources() {
   const auto peak = peak_rss_bytes();
-  return {1, 1, peak, peak};
+  utsname host{};
+  if (uname(&host) != 0) {
+    throw std::system_error(errno, std::generic_category(), "uname");
+  }
+  return {1, 1, peak, peak, {host.nodename}};
 }
 
 inline void save(const Board &board, std::string_view program,
                  const Resources &resources, std::string_view counters,
                  const OutputOptions &options) {
 #ifdef MANCALA_SOURCE_DIR
-  const auto directory = std::filesystem::path(MANCALA_SOURCE_DIR) / "docs/results";
+  const auto results_root =
+      std::filesystem::path(MANCALA_SOURCE_DIR) / "docs/results";
 #else
-  const std::filesystem::path directory = "docs/results";
+  const std::filesystem::path results_root = "docs/results";
 #endif
+  const auto directory = results_root / (std::to_string(resources.nodes) + "node") /
+                         (std::to_string(resources.ranks) + "rank");
   std::string name = "m" + std::to_string(board.pits) + "_n" +
                      std::to_string(board.stones) + "_" + std::string(board.game);
   if (!board.rule_suffix.empty()) {
@@ -89,7 +99,14 @@ inline void save(const Board &board, std::string_view program,
         << "rule=" << board.rule << '\n'
         << "rank_count=" << resources.ranks << '\n'
         << "node_count=" << resources.nodes << '\n'
-        << std::boolalpha
+        << "hostname=";
+  for (std::size_t i = 0; i < resources.hostnames.size(); ++i) {
+    if (i != 0) {
+      entry << ',';
+    }
+    entry << resources.hostnames[i];
+  }
+  entry << '\n' << std::boolalpha
         << "dump_states=" << options.dump_states << '\n'
         << "metrics=" << options.metrics << '\n'
         << counters
