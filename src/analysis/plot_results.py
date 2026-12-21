@@ -1,0 +1,150 @@
+"""Run with python3 analysis/plot_results.py (requires matplotlib)."""
+from collections import defaultdict
+from pathlib import Path
+import re
+from statistics import median
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+root = Path(__file__).resolve().parents[1]
+out = root / "results" / "figures"
+out.mkdir(parents=True, exist_ok=True)
+times = defaultdict(list)
+memory = defaultdict(list)
+states = {}
+for path in sorted((root / "docs/results").rglob("*.md")):
+    for block in re.findall(r"```ini\n(.*?)```", path.read_text(), re.S):
+        d = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        if (d["program"], d["rule"], d["metrics"], d["dump_states"]) != (
+            "basic_mancala_ygm", "no_move_loses", "true", "false"
+        ):
+            continue
+        board = int(d["m"]), int(d["n"])
+        nodes, ranks = int(d["node_count"]), int(d["rank_count"])
+        if (nodes, d["hostname"]) not in {(1, "dxlgpu01"), (2, "dxlgpu01,dxlgpu02")}:
+            continue
+        count = int(d["state_count"])
+        if states.setdefault(board, count) != count:
+            raise ValueError(f"Inconsistent state count for {board} in {path}")
+        times[board, nodes, ranks].append(float(d["elapsed_seconds"]))
+        memory[board, nodes, ranks].append(float(d["max_rank_peak_rss_gb"]))
+
+plt.rcParams.update({"font.size": 10, "pdf.fonttype": 42})
+styles = [("#0072B2", "o"), ("#D55E00", "s"), ("#008466", "^"), ("#87489b", "D")]
+
+
+def axes(x, y):
+    _, ax = plt.subplots(figsize=(4.7, 3.25), layout="constrained")
+    ax.set(xlabel=x, ylabel=y)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", alpha=.25)
+    ax.set_axisbelow(True)
+    return ax
+
+
+def save(ax, name):
+    ax.legend(frameon=False, fontsize=9)
+    for ext in ("pdf", "png"):
+        ax.figure.savefig(out / f"{name}.{ext}", dpi=220)
+    plt.close(ax.figure)
+
+
+# Manuscript figures. Keep the exploratory node plot in its original style.
+with plt.rc_context({"font.family": "DejaVu Sans",
+                     "font.size": 11.5, "axes.labelsize": 12.5,
+                     "axes.edgecolor": ".35", "axes.labelpad": 5,
+                     "xtick.major.size": 0, "ytick.major.size": 0,
+                     "xtick.major.pad": 5, "ytick.major.pad": 5}):
+    def paper_axes(x, y):
+        ax = axes(x, y)
+        ax.figure.set_size_inches(4.6, 3.45)
+        ax.grid(axis="y", color="#cad0d6", linewidth=.65, alpha=1)
+        return ax
+
+    def export(ax, name, columns):
+        ax.legend(loc="lower center", bbox_to_anchor=(.5, 1.015),
+                  ncol=columns, frameon=False, fontsize=10.5,
+                  columnspacing=.85, handlelength=1.55, handletextpad=.35,
+                  borderaxespad=0, borderpad=0)
+        for ext in ("pdf", "png"):
+            ax.figure.savefig(out / f"{name}.{ext}", dpi=300)
+        plt.close(ax.figure)
+
+    ax = paper_axes("Pits per side $m$", "Reachable states")
+    ax.set_yscale("log")
+    ax.set_yticks([10**i for i in range(1, 11, 2)])
+    ax.set_ylim(6, 3e10)
+    ax.set_xticks(sorted({m for m, n in states}))
+    for n, (color, marker) in enumerate(styles, 1):
+        x = sorted(m for m, k in states if k == n)
+        ax.plot(x, [states[m, n] for m in x], color=color, marker=marker,
+                ms=6, lw=1.7, markeredgecolor="white", markeredgewidth=.65,
+                label=f"$n={n}$")
+    export(ax, "states", 4)
+
+    boards = [(4, 3), (5, 4), (6, 3)]
+    for speed in (True, False):
+        ax = paper_axes("MPI ranks (1 node)",
+                        "Speedup vs. 1 rank" if speed else "Max. rank peak RSS (GB)")
+        ax.set_xticks([1, 2, 4, 6, 8, 10, 12, 14, 16])
+        ax.set_xlim(.6, 19.2 if speed else 16.5)
+        if speed:
+            fig = ax.figure
+            fig.set_size_inches(4.8, 4.35)
+            grid = fig.add_gridspec(2, 1, height_ratios=[3, 1])
+            ax.set_subplotspec(grid[0])
+            delta = fig.add_subplot(grid[1], sharex=ax)
+            delta.set_xlabel(ax.get_xlabel())
+            ax.set_xlabel("")
+            ax.tick_params(labelbottom=False)
+            series = {}
+            ax.set_ylim(0, 16.5)
+            ax.set_yticks(range(0, 17, 2))
+            ax.plot([1, 16], [1, 16], "--", color=".45", lw=1.25)
+            ax.text(10, 11, "Ideal", color=".32", ha="right", fontsize=10)
+        else:
+            ax.set_yscale("log")
+            ticks = [.05, .1, .5, 1, 5, 10, 50, 100]
+            ax.set_yticks(ticks, labels=list(map(str, ticks)))
+            ax.minorticks_off()
+        for i, b in enumerate(boards):
+            x = sorted(r for board, nodes, r in times if board == b and nodes == 1)
+            base = median(times[b, 1, 1])
+            y = [base / median(times[b, 1, r]) if speed else median(memory[b, 1, r]) for r in x]
+            color, marker = styles[i]
+            # Alternate markers without shifting the measured coordinates.
+            if speed:
+                series[b] = dict(zip(x, y))
+            step = (i - 1, 2) if speed and i else 1
+            ax.plot(x, y, color=color, marker=marker, ms=[4.5, 6, 6][i], markevery=step,
+                    markerfacecolor=color, markeredgecolor="white", markeredgewidth=.5,
+                    linestyle=["-", "-", "--"][i], lw=[1.6, 2, 1.6][i],
+                    label=str(b))
+            if speed:
+                ax.annotate(f"{y[-1]:.2f}×", (x[-1], y[-1]),
+                            xytext=(5, [0, -6, 6][i]), textcoords="offset points",
+                            ha="left", va="center", color=color, fontsize=10)
+        if speed:
+            a, b = series[(6, 3)], series[(5, 4)]
+            ranks = sorted(a.keys() & b.keys())
+            diff = [a[r] - b[r] for r in ranks]
+            delta.bar(ranks, diff, width=.68,
+                      color=[styles[2 if d >= 0 else 1][0] for d in diff])
+            delta.axhline(0, color=".35", lw=.85)
+            delta.spines[["top", "right"]].set_visible(False)
+            delta.set_ylabel("Difference", fontsize=10)
+            delta.set_title("Speedup (6, 3) − Speedup (5, 4)", fontsize=10, pad=3)
+            delta.tick_params(axis="y", labelsize=9)
+        export(ax, "speedup" if speed else "memory", 3)
+
+ax = axes("Nodes / total MPI ranks", "Elapsed time (s), (m, n) = (6, 3)")
+for i, (nodes, ranks) in enumerate([(1, 1), (1, 16), (2, 32)]):
+    values = times[(6, 3), nodes, ranks]
+    ax.scatter([i] * len(values), values, color=styles[i][0])
+    for value in values:
+        ax.annotate(f"{value:,.0f}", (i, value), (7, -3), textcoords="offset points")
+ax.set(xticks=[0, 1, 2], xticklabels=["1 / 1", "1 / 16", "2 / 32"], xlim=(-.4, 2.55), yscale="log")
+ax.scatter([], [], color=".35", label="One point per run")
+save(ax, "nodes")

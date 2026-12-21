@@ -266,7 +266,7 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec,
   const std::array<std::uint64_t, 4> counts{visited.count(), edges,
                                           extra_turn_edges, terminals};
   std::array<std::uint64_t, 4> total{};
-  double elapsed = 0;
+  double elapsed = 0;u
   MPI_Reduce(counts.data(), total.data(), counts.size(), MPI_UINT64_T, MPI_SUM,
              0, mpi_comm);
   MPI_Reduce(&local_elapsed, &elapsed, 1, MPI_DOUBLE, MPI_MAX, 0, mpi_comm);
