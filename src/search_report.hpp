@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstdint>
@@ -63,6 +65,22 @@ inline Resources sequential_resources() {
   return {1, 1, peak, peak, {host.nodename}};
 }
 
+inline std::string_view report_hostname(std::string_view hostname) {
+  constexpr std::string_view suffix = ".dxplactlab.com";
+  auto domain_name = hostname;
+  if (!domain_name.empty() && domain_name.back() == '.') {
+    domain_name.remove_suffix(1);
+  }
+  if (domain_name.size() > suffix.size() &&
+      std::equal(suffix.rbegin(), suffix.rend(), domain_name.rbegin(),
+                 [](char expected, unsigned char actual) {
+                   return expected == std::tolower(actual);
+                 })) {
+    return domain_name.substr(0, domain_name.size() - suffix.size());
+  }
+  return hostname;
+}
+
 inline void save(const Board &board, std::string_view program,
                  const Resources &resources, std::string_view counters,
                  const OutputOptions &options) {
@@ -104,7 +122,7 @@ inline void save(const Board &board, std::string_view program,
     if (i != 0) {
       entry << ',';
     }
-    entry << resources.hostnames[i];
+    entry << report_hostname(resources.hostnames[i]);
   }
   entry << '\n' << std::boolalpha
         << "dump_states=" << options.dump_states << '\n'

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../search_report.hpp"
-#include "kalah_rules.hpp"
+#include "kalah_packed_key.hpp"
 
 #include <fstream>
 #include <iomanip>
@@ -11,7 +11,8 @@
 
 namespace kalah {
 
-using StateSet = std::unordered_set<State, StateHash>;
+template <typename Codec>
+using StateSet = std::unordered_set<typename Codec::Key, typename Codec::Hash>;
 
 struct BfsOptions {
   Setup setup;
@@ -53,6 +54,43 @@ struct BfsCounts {
   }
 };
 
+template <typename Codec> class CodedSuccessors {
+public:
+  using Key = typename Codec::Key;
+
+  CodedSuccessors(const Setup &setup, const Codec &codec)
+      : codec_(codec), pits_(setup.pits), state_(initial_state(setup)),
+        generator_(pits_) {}
+
+  Key initial() const {
+    Key key{};
+    codec_.encode(state_, key);
+    return key;
+  }
+
+  template <typename Emit>
+  void expand(const Key &key, BfsCounts &counts, Emit emit) {
+    codec_.decode(key, state_);
+    if (state_.turn == Turn::finished) {
+      counts.record_terminal(state_, pits_);
+      return;
+    }
+    generator_.expand(state_, [&](std::size_t, const State &candidate) {
+      ++counts.edges;
+      counts.extra_turn_edges += candidate.turn == state_.turn;
+      codec_.encode(candidate, candidate_);
+      emit(candidate_);
+    });
+  }
+
+private:
+  const Codec &codec_;
+  std::size_t pits_;
+  State state_;
+  SuccessorGenerator generator_;
+  Key candidate_{};
+};
+
 inline void report_bfs_result(const BfsOptions &options, std::string_view program,
                               const search_report::Resources &resources,
                               const BfsCounts &counts, std::uint64_t states,
@@ -79,18 +117,22 @@ inline void report_bfs_result(const BfsOptions &options, std::string_view progra
                       resources, summary, {!options.dump_prefix.empty()});
 }
 
-inline void dump_states(const std::string &path, const StateSet &visited) {
+template <typename Codec, typename ForEach>
+void dump_states(const std::string &path, const Setup &setup, const Codec &codec,
+                 ForEach for_each) {
   std::ofstream out(path);
   if (!out) {
     throw std::runtime_error("Could not open state dump: " + path);
   }
-  for (const State &state : visited) {
+  State state = initial_state(setup);
+  for_each([&](const typename Codec::Key &key) {
+    codec.decode(key, state);
     out << static_cast<unsigned>(state.turn);
     for (StoneCount stones : state.cells) {
       out << ' ' << stones;
     }
     out << '\n';
-  }
+  });
   out.close();
   if (!out) {
     throw std::runtime_error("Could not write state dump: " + path);

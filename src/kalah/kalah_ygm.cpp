@@ -1,5 +1,6 @@
 #include "../mpi_search_resources.hpp"
 #include "kalah_bfs.hpp"
+#include "kalah_dense_key.hpp"
 
 #include <array>
 #include <cstdlib>
@@ -9,102 +10,150 @@
 #include <string_view>
 #include <vector>
 
+#include <cereal/types/array.hpp>
 #include <cereal/types/vector.hpp>
 #include <mpi.h>
 #include <ygm/comm.hpp>
-
-namespace kalah {
-
-template <typename Archive>
-void serialize(Archive &archive, State &state) {
-  archive(state.cells, state.turn);
-}
-
-} // namespace kalah
+#include <ygm/container/array.hpp>
 
 namespace {
 
-using kalah::State;
-using kalah::Turn;
-
 constexpr std::string_view usage = "Usage: kalah_ygm M N [--dump-states PREFIX]\n";
 
-struct LocalSearch {
-  kalah::StateSet visited;
-  std::vector<const State *> next;
+template <typename Codec> class SparseVisited {
+public:
+  using Key = typename Codec::Key;
+  using FrontierEntry = const Key *;
+  std::vector<FrontierEntry> next;
 
-  void discover(const State &state) {
-    const auto [position, inserted] = visited.insert(state);
+  explicit SparseVisited(ygm::comm &world)
+      : world_(world), self_(world.make_ygm_ptr(*this)) {}
+
+  int owner(const Key &key) const {
+    return static_cast<int>(typename Codec::Hash{}(key) % world_.size());
+  }
+
+  void discover(const Key &key) {
+    const int destination = owner(key);
+    if (destination == world_.rank()) {
+      insert(key);
+    } else {
+      world_.async(destination,
+                   [](ygm::ygm_ptr<SparseVisited> target, const Key &candidate) {
+                     target->insert(candidate);
+                   },
+                   self_, key);
+    }
+  }
+
+  static const Key &key(FrontierEntry entry) { return *entry; }
+  std::uint64_t count() const { return visited_.size(); }
+
+  template <typename Visit> void for_each(Visit visit) {
+    for (const Key &key : visited_) {
+      visit(key);
+    }
+  }
+
+private:
+  void insert(const Key &key) {
+    const auto [position, inserted] = visited_.insert(key);
     if (inserted) {
-      // Rehashing preserves pointers to stored states.
+      // Rehashing preserves pointers to stored keys.
       next.push_back(&*position);
     }
   }
+
+  kalah::StateSet<Codec> visited_;
+  ygm::comm &world_;
+  ygm::ygm_ptr<SparseVisited> self_;
 };
 
-int owner(const State &state, int ranks) {
-  const auto hash = kalah::StateHash{}(state);
-  // The total stone count is fixed, so mix higher bits into the low bits.
-  return static_cast<int>((hash ^ (hash >> 16)) % ranks);
-}
+class DenseVisited {
+public:
+  using Key = kalah::DenseStateCodec::Key;
+  using FrontierEntry = Key;
+  std::vector<FrontierEntry> next;
 
-void enumerate(ygm::comm &world, const kalah::BfsOptions &options) {
+  DenseVisited(ygm::comm &world, Key size)
+      : visited_(world, Key{0}), self_(world.make_ygm_ptr(*this)) {
+    visited_.resize(size);
+  }
+
+  int owner(Key key) const { return visited_.partitioner.owner(key); }
+
+  void discover(Key key) {
+    visited_.async_visit(
+        key,
+        [](Key id, std::uint8_t &seen, ygm::ygm_ptr<DenseVisited> target) {
+          if (seen == 0) {
+            seen = 1;
+            target->next.push_back(id);
+            ++target->count_;
+          }
+        },
+        self_);
+  }
+
+  static Key key(FrontierEntry entry) { return entry; }
+  std::uint64_t count() const { return count_; }
+
+  template <typename Visit> void for_each(Visit visit) {
+    visited_.local_for_all([&](Key id, const std::uint8_t &seen) {
+      if (seen != 0) {
+        visit(id);
+      }
+    });
+  }
+
+private:
+  ygm::container::array<std::uint8_t, Key> visited_;
+  ygm::ygm_ptr<DenseVisited> self_;
+  std::uint64_t count_ = 0;
+};
+
+template <typename Codec, typename Visited>
+void enumerate(ygm::comm &world, const kalah::BfsOptions &options,
+               const Codec &codec, Visited &visited) {
+  using Key = typename Codec::Key;
   const MPI_Comm mpi_comm = world.get_mpi_comm();
   const int rank = world.rank();
-  const int ranks = world.size();
-  LocalSearch local;
-  const auto local_ptr = world.make_ygm_ptr(local);
-  kalah::SuccessorGenerator successors(options.setup.pits);
-  const State initial = kalah::initial_state(options.setup);
-  std::vector<const State *> current;
+  kalah::CodedSuccessors successors(options.setup, codec);
+  const Key initial = successors.initial();
+  std::vector<typename Visited::FrontierEntry> current;
   kalah::BfsCounts counts;
   std::uint64_t depth = 0;
 
   world.cf_barrier();
   const double started = MPI_Wtime();
-  if (owner(initial, ranks) == rank) {
-    local.discover(initial);
-    current.swap(local.next);
+  if (visited.owner(initial) == rank) {
+    visited.discover(initial);
   }
+  world.barrier();
+  current.swap(visited.next);
 
   for (;;) {
-    for (const State *state : current) {
-      if (state->turn == Turn::finished) {
-        counts.record_terminal(*state, options.setup.pits);
-        continue;
-      }
-      successors.expand(*state, [&](std::size_t, const State &candidate) {
-        ++counts.edges;
-        counts.extra_turn_edges += candidate.turn == state->turn;
-        const int destination = owner(candidate, ranks);
-        if (destination == rank) {
-          local.discover(candidate);
-        } else {
-          world.async(
-              destination,
-              [](ygm::ygm_ptr<LocalSearch> target, const State &state) {
-                target->discover(state);
-              },
-              local_ptr, candidate);
-        }
+    for (const auto &entry : current) {
+      successors.expand(Visited::key(entry), counts, [&](const Key &candidate) {
+        visited.discover(candidate);
       });
     }
 
     // Finish in-flight discoveries before checking all next-layer sizes.
     world.barrier();
-    const std::uint64_t local_width = local.next.size();
+    const std::uint64_t local_width = visited.next.size();
     std::uint64_t width = 0;
     MPI_Allreduce(&local_width, &width, 1, MPI_UINT64_T, MPI_SUM, mpi_comm);
     if (width == 0) {
       break;
     }
-    current.swap(local.next);
-    local.next.clear();
+    current.swap(visited.next);
+    visited.next.clear();
     ++depth;
   }
   const double local_elapsed = MPI_Wtime() - started;
   const std::array<std::uint64_t, 6> local_totals{
-      local.visited.size(), counts.edges, counts.extra_turn_edges,
+      visited.count(), counts.edges, counts.extra_turn_edges,
       counts.south_wins, counts.north_wins, counts.draws};
   std::array<std::uint64_t, 6> totals{};
   double elapsed = 0;
@@ -115,7 +164,8 @@ void enumerate(ygm::comm &world, const kalah::BfsOptions &options) {
   if (!options.dump_prefix.empty()) {
     kalah::dump_states(options.dump_prefix + ".rank" + std::to_string(rank) +
                            ".txt",
-                       local.visited);
+                       options.setup, codec,
+                       [&](auto visit) { visited.for_each(visit); });
     world.cf_barrier();
   }
   const auto resources = search_report::mpi_resources(world);
@@ -140,7 +190,20 @@ int main(int argc, char *argv[]) {
 
   try {
     const auto options = kalah::parse_bfs_options(argc, argv);
-    enumerate(world, options);
+    const auto table_size = kalah::DenseStateCodec::table_size(options.setup);
+    if (table_size != 0) {
+      world.cerr0("[setup] visited=dense visited_bytes=", table_size, "\n");
+      const kalah::DenseStateCodec codec(options.setup);
+      DenseVisited visited(world, table_size);
+      enumerate(world, options, codec, visited);
+    } else {
+      world.cerr0("[setup] visited=sparse\n");
+      kalah::with_sparse_codec(options.setup, [&](const auto &codec) {
+        using Codec = std::decay_t<decltype(codec)>;
+        SparseVisited<Codec> visited(world);
+        enumerate(world, options, codec, visited);
+      });
+    }
   } catch (const std::invalid_argument &error) {
     if (world.rank0()) {
       std::cerr << error.what() << '\n' << usage;

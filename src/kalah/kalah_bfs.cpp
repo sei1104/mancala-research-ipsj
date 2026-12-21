@@ -8,37 +8,29 @@
 
 namespace {
 
-using kalah::State;
-using kalah::Turn;
-
 constexpr std::string_view usage = "Usage: kalah_bfs M N [--dump-states PREFIX]\n";
 
-struct SearchResult {
-  kalah::StateSet visited;
+template <typename Codec> struct SearchResult {
+  kalah::StateSet<Codec> visited;
   kalah::BfsCounts counts;
   std::size_t depth = 0;
 };
 
-SearchResult enumerate(const kalah::Setup &setup) {
-  SearchResult result;
-  std::vector<const State *> current{
-      &*result.visited.insert(kalah::initial_state(setup)).first};
-  std::vector<const State *> next;
-  kalah::SuccessorGenerator successors(setup.pits);
+template <typename Codec>
+SearchResult<Codec> enumerate(const kalah::Setup &setup, const Codec &codec) {
+  using Key = typename Codec::Key;
+  SearchResult<Codec> result;
+  kalah::CodedSuccessors successors(setup, codec);
+  std::vector<const Key *> current{
+      &*result.visited.insert(successors.initial()).first};
+  std::vector<const Key *> next;
 
   for (;;) {
-    for (const State *state : current) {
-      if (state->turn == Turn::finished) {
-        result.counts.record_terminal(*state, setup.pits);
-        continue;
-      }
-
-      successors.expand(*state, [&](std::size_t, const State &candidate) {
-        ++result.counts.edges;
-        result.counts.extra_turn_edges += candidate.turn == state->turn;
+    for (const Key *key : current) {
+      successors.expand(*key, result.counts, [&](const Key &candidate) {
         const auto [position, inserted] = result.visited.insert(candidate);
         if (inserted) {
-          // Rehashing preserves pointers to stored states.
+          // Rehashing preserves pointers to stored keys.
           next.push_back(&*position);
         }
       });
@@ -63,15 +55,22 @@ int main(int argc, char *argv[]) {
   try {
     const auto started = std::chrono::steady_clock::now();
     const kalah::BfsOptions options = kalah::parse_bfs_options(argc, argv);
-    const SearchResult result = enumerate(options.setup);
-    const std::chrono::duration<double> elapsed =
-        std::chrono::steady_clock::now() - started;
-    if (!options.dump_prefix.empty()) {
-      kalah::dump_states(options.dump_prefix + ".txt", result.visited);
-    }
-    kalah::report_bfs_result(
-        options, "kalah_bfs", search_report::sequential_resources(),
-        result.counts, result.visited.size(), result.depth, elapsed.count());
+    kalah::with_sequential_codec(options.setup, [&](const auto &codec) {
+      const auto result = enumerate(options.setup, codec);
+      const std::chrono::duration<double> elapsed =
+          std::chrono::steady_clock::now() - started;
+      if (!options.dump_prefix.empty()) {
+        kalah::dump_states(options.dump_prefix + ".txt", options.setup, codec,
+                           [&](auto visit) {
+                             for (const auto &key : result.visited) {
+                               visit(key);
+                             }
+                           });
+      }
+      kalah::report_bfs_result(
+          options, "kalah_bfs", search_report::sequential_resources(),
+          result.counts, result.visited.size(), result.depth, elapsed.count());
+    });
   } catch (const std::invalid_argument &error) {
     std::cerr << error.what() << '\n' << usage;
     return 2;
