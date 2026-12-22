@@ -1,5 +1,6 @@
 """Run with python3 analysis/plot_results.py (requires matplotlib)."""
 from collections import defaultdict
+import json
 from pathlib import Path
 import re
 from statistics import median
@@ -14,22 +15,57 @@ out.mkdir(parents=True, exist_ok=True)
 times = defaultdict(list)
 memory = defaultdict(list)
 states = {}
-for path in sorted((root / "docs/results").rglob("*.md")):
-    for block in re.findall(r"```ini\n(.*?)```", path.read_text(), re.S):
-        d = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
-        if (d["program"], d["rule"], d["metrics"], d["dump_states"]) != (
-            "basic_mancala_ygm", "no_move_loses", "true", "false"
-        ):
-            continue
-        board = int(d["m"]), int(d["n"])
-        nodes, ranks = int(d["node_count"]), int(d["rank_count"])
-        if (nodes, d["hostname"]) not in {(1, "dxlgpu01"), (2, "dxlgpu01,dxlgpu02")}:
-            continue
-        count = int(d["state_count"])
-        if states.setdefault(board, count) != count:
-            raise ValueError(f"Inconsistent state count for {board} in {path}")
-        times[board, nodes, ranks].append(float(d["elapsed_seconds"]))
-        memory[board, nodes, ranks].append(float(d["max_rank_peak_rss_gb"]))
+
+
+def normalized_records():
+    # Structured records written by search_report::save.
+    for path in sorted((root / "results" / "runs").glob("*/*/run.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        board = record["board"]
+        result = record["result"]
+        environment = record["environment"]
+        output = record["output"]
+        provenance = record["provenance"]
+        yield path, {
+            "program": record["program"],
+            "rule": board["rule"],
+            "metrics": str(output["metrics"]).lower(),
+            "dump_states": str(output["dump_states"]).lower(),
+            "m": str(board["pits"]),
+            "n": str(board["stones"]),
+            "node_count": str(environment["node_count"]),
+            "rank_count": str(environment["rank_count"]),
+            "hostname": ",".join(environment["node_hostnames"]),
+            "state_count": str(result["state_count"]),
+            "elapsed_seconds": str(result["elapsed_seconds"]),
+            "max_rank_peak_rss_gb": str(
+                record["memory"]["max_rank_peak_rss_bytes"] / 1e9
+            ),
+            "git_commit": provenance["git_commit"],
+        }
+
+    # Legacy Markdown records under docs/results.
+    for path in sorted((root / "docs/results").rglob("*.md")):
+        for block in re.findall(r"```ini\n(.*?)```", path.read_text(), re.S):
+            d = dict(line.split("=", 1) for line in block.splitlines()
+                     if "=" in line)
+            yield path, d
+
+
+for path, d in normalized_records():
+    if (d["program"], d["rule"], d["metrics"], d["dump_states"]) != (
+        "basic_mancala_ygm", "no_move_loses", "true", "false"
+    ):
+        continue
+    board = int(d["m"]), int(d["n"])
+    nodes, ranks = int(d["node_count"]), int(d["rank_count"])
+    if (nodes, d["hostname"]) not in {(1, "dxlgpu01"), (2, "dxlgpu01,dxlgpu02")}:
+        continue
+    count = int(d["state_count"])
+    if states.setdefault(board, count) != count:
+        raise ValueError(f"Inconsistent state count for {board} in {path}")
+    times[board, nodes, ranks].append(float(d["elapsed_seconds"]))
+    memory[board, nodes, ranks].append(float(d["max_rank_peak_rss_gb"]))
 
 plt.rcParams.update({"font.size": 10, "pdf.fonttype": 42})
 styles = [("#0072B2", "o"), ("#D55E00", "s"), ("#008466", "^"), ("#87489b", "D")]
