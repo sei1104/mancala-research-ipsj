@@ -91,10 +91,11 @@ private:
   Key candidate_{};
 };
 
-inline void report_bfs_result(const BfsOptions &options, std::string_view program,
-                              const search_report::Resources &resources,
-                              const BfsCounts &counts, std::uint64_t states,
-                              std::uint64_t depth, double elapsed) {
+inline void report_bfs_result(
+    const BfsOptions &options, std::string_view program,
+    const search_report::Resources &resources, const BfsCounts &counts,
+    std::uint64_t states, std::uint64_t depth, double elapsed,
+    const search_report::ReportData &extra = {}) {
   // Exactly one edge discovered each state other than the root.
   const auto duplicate_edges = counts.edges - (states - 1);
   const auto terminal_states = counts.south_wins + counts.north_wins + counts.draws;
@@ -110,11 +111,40 @@ inline void report_bfs_result(const BfsOptions &options, std::string_view progra
       << "bfs_depth=" << depth << '\n'
       << "elapsed_seconds=" << std::fixed << std::setprecision(9) << elapsed << '\n';
 
-  const std::string summary = out.str();
-  std::cout << summary;
+  std::cout << out.str();
   const auto &setup = options.setup;
+  const std::vector<search_report::Field> fields{
+      search_report::uint_field("state_count", states),
+      search_report::uint_field("edges", counts.edges),
+      search_report::uint_field("duplicate_edges", duplicate_edges),
+      search_report::uint_field("extra_turn_edges", counts.extra_turn_edges),
+      search_report::uint_field("terminal_states", terminal_states),
+      search_report::uint_field("south_wins", counts.south_wins),
+      search_report::uint_field("north_wins", counts.north_wins),
+      search_report::uint_field("draws", counts.draws),
+      search_report::uint_field("bfs_depth", depth),
+      search_report::double_field("elapsed_seconds", elapsed)};
+
+  search_report::ReportData data = extra;
+  if (data.ranks.empty()) {
+    search_report::RankMetrics rank{};
+    rank.rank = 0;
+    rank.node_id = 0;
+    rank.local_rank = 0;
+    rank.expanded_states = states;
+    rank.elapsed_seconds = elapsed;
+    rank.peak_rss_bytes = resources.max_peak_rss_bytes;
+    data.ranks.push_back(rank);
+  }
+  if (data.elapsed_scope.empty()) {
+    data.elapsed_scope =
+        "From before argument parsing through BFS completion; state output excluded";
+  }
+  if (data.timing_clock.empty()) {
+    data.timing_clock = "std::chrono::steady_clock";
+  }
   search_report::save({setup.pits, setup.stones, "kalah", "kalah", {}}, program,
-                      resources, summary, {!options.dump_prefix.empty()});
+                      resources, fields, {!options.dump_prefix.empty()}, data);
 }
 
 template <typename Codec, typename ForEach>

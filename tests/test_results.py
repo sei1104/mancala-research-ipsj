@@ -1,0 +1,74 @@
+"""Run with python3 tests/test_results.py [build/bin]."""
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/bin").resolve()
+
+
+def check(root, game, rule):
+    name = "basic_mancala" if game == "basic" else "kalah"
+    args = ["2", "1"] + (["--end-rule", rule] if rule else [])
+    folder = root / game / "2-1"
+    records = []
+    states = []
+    for ranks in (0, 1, 2):
+        prefix = root / f"states-{game}-{rule}-{ranks}"
+        cmd = [BIN / (name + "_bfs"), *args]
+        if ranks:
+            cmd = ["mpirun", "-n", str(ranks), BIN / (name + "_ygm"), *args]
+            if rule:
+                cmd.append("--metrics")
+        if ranks or not rule:
+            cmd.extend(["--dump-states", prefix])
+        before = set(folder.glob("*"))
+        subprocess.run(cmd, env=dict(os.environ, MANCALA_RESULTS_DIR=str(root)),
+                       check=True, timeout=60)
+        path, = set(folder.glob("*")) - before
+        assert path.suffix == ".json"
+        run = json.loads(path.read_text())
+        assert "experiment_id" not in run and "run_id" not in run
+        result = run["result"]
+        records.append({k: v for k, v in result.items() if k != "elapsed_seconds"})
+        if ranks or not rule:
+            lines = [line for f in root.glob(prefix.name + "*.txt")
+                     for line in f.read_text().splitlines()]
+            assert len(lines) == len(set(lines)) == result["state_count"]
+            states.append(set(lines))
+        if ranks:
+            assert len(run["ranks"]) == ranks and run["layers"]
+            assert sum(r["expanded_states"] for r in run["ranks"]) == result["state_count"]
+            assert sum(run["communication"]["candidates_" + k] for k in
+                       ("same_rank", "same_node", "other_node")) == result["edges"]
+            assert 0 <= run["communication_overhead"]["overhead_percent"] <= 100
+            assert run["load_imbalance"]["imbalance_ratio"] >= 1
+            assert run["memory"]["max_rank_peak_rss_bytes"] > 0
+            phases = run["execution_time_breakdown"]
+            total = sum(phases[k + "_seconds"] for k in
+                        ("state_generation", "encoding", "communication",
+                         "duplicate_detection", "synchronization", "other"))
+            assert math.isclose(total, sum(r["elapsed_seconds"] for r in run["ranks"])
+                                / ranks, abs_tol=1e-8)
+    assert records[0] == records[1] == records[2], records
+    assert all(s == states[0] for s in states)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    check(root, "basic", "no_move_loses")
+    check(root, "basic", "empty_own_pits_wins")
+    check(root, "kalah", None)
+    subprocess.run([sys.executable, ROOT / "analysis/collect_results.py",
+                    "--results-root", root], check=True)
+    groups = json.loads((root / "derived/runs.json").read_text())
+    assert len(groups) == 9
+    for group in groups:
+        assert len(group["baseline"]["sources"]) == 1
+        ratio = group["baseline"]["median_seconds"] / group["elapsed_seconds"]["median"]
+        assert group["speedup"] == ratio
+        assert group["parallel_efficiency_percent"] == 100 * ratio / group["ranks"]
