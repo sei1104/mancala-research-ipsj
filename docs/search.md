@@ -48,8 +48,12 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 保存先 | `docs/results/<ノード数>node/<総ランク数>rank/` |
-| 保存内容 | 完走ごとに標準出力の集計値、実行条件、ピーク RSS を追記 |
+| 保存先 | `results/<basic または kalah>/<m>-<n>/<開始日時>.json`（日本時間） |
+| 保存内容 | 実行条件・来歴・集計値・通信量、ランク別と層別の計測値、外部成果物を1ファイルに保存 |
+| 保存先の上書き | `MANCALA_RESULTS_DIR` で `results/` に相当するルートを変更可能 |
+| 詳細 | [結果の管理と取得項目](results_management.md) |
+
+旧形式の `docs/results/<ノード数>node/<総ランク数>rank/*.md` は移行前のデータとして残している。新形式の集計は `python3 analysis/collect_results.py` で `results/derived/runs.csv` に出力する。
 
 ## 基本マンカラの到達局面列挙
 
@@ -58,7 +62,7 @@
 | 引数名 | 対象 | 意味 |
 | --- | --- | --- |
 | `--end-rule RULE` | 両版 | 終局規則。`no_move_loses`（既定値）または `empty_own_pits_wins` |
-| `--metrics` | YGM 版 | BFS 層の幅、ランク別の展開数・後続候補の宛先別件数・同期時間を標準エラー出力に表示 |
+| `--metrics` | YGM 版 | BFS 層の幅、ランク別の展開数・後続候補の宛先別件数・同期時間を標準エラー出力に表示。宛先別件数と時間は指定なしでも記録する |
 | `--dump-states PREFIX` | YGM 版 | ランクごとに `PREFIX.rank<ランク番号>.txt` を出力。1行に1局面の pit 石数を空白区切りで記録 |
 
 ### 実行例
