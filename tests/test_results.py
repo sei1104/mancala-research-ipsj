@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(root, "basic", "no_move_loses")
     check(root, "basic", "empty_own_pits_wins")
     check(root, "kalah", None)
-    subprocess.run([sys.executable, ROOT / "analysis/collect_results.py",
+    subprocess.run([sys.executable, ROOT / "src/analysis/collect_results.py",
                     "--results-root", root], check=True)
     groups = json.loads((root / "derived/runs.json").read_text())
     assert len(groups) == 9

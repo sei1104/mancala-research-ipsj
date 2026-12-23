@@ -5,14 +5,14 @@
 探索が完走すると次の形式で1実行につき1ファイルを保存する。Markdown要約は生成しない。
 
 ```text
-results/
+docs/results/
   basic/2-1/2026-12-23_14-30-15.json
   kalah/5-4/2026-12-23_15-12-02.json
   derived/runs.json
   derived/runs.csv
 ```
 
-ゲーム名の下の `m-n` は片側の穴数と各穴の初期石数。ファイル名は実行開始日時（日本時間）で、同じ秒に開始した場合は `_1`, `_2` と連番を付ける。保存先は既定でソースツリーの `results/`、環境変数 `MANCALA_RESULTS_DIR` で変更できる。既存の結果は上書きしない。時間は秒、メモリと通信量はバイトで保存する。
+ゲーム名の下の `m-n` は片側の穴数と各穴の初期石数。ファイル名は実行開始日時（日本時間）で、同じ秒に開始した場合は `_1`, `_2` と連番を付ける。保存先は既定でソースツリーの `docs/results/`、環境変数 `MANCALA_RESULTS_DIR` で変更できる。既存の結果は上書きしない。時間は秒、メモリと通信量はバイトで保存する。
 
 ## 2. 実行ごとの JSON
 
@@ -143,13 +143,13 @@ YGM 版が BFS 層ごとに1要素出力する。`--metrics` の有無にかか�
 
 ## 5. artifacts 配列
 
-外部保存した成果物の一覧。各要素は `type`, `path`, `description`。局面一覧（`--dump-states`）はディスクを消費するため、`results/` に置かず外部ストレージへ保存し、ここにパスと条件を記録する想定。現時点では出力パターンのみを記録する。
+外部保存した成果物の一覧。各要素は `type`, `path`, `description`。局面一覧（`--dump-states`）はディスクを消費するため、`docs/results/` に置かず外部ストレージへ保存し、ここにパスと条件を記録する想定。現時点では出力パターンのみを記録する。
 
 ## 6. 集計と作図
 
 ```sh
-python3 analysis/collect_results.py
-python3 analysis/plot_comparison.py --m 2 --n 1 --rule no_move_loses
+python3 src/analysis/collect_results.py
+python3 src/analysis/plot_comparison.py --m 2 --n 1 --rule no_move_loses
 python3 tests/test_results.py build/bin
 ```
 
@@ -164,3 +164,16 @@ python3 tests/test_results.py build/bin
 - 実行が異常終了した場合の `status` 更新や部分結果の保存は、起動ラッパーを追加するまで未実装。ライターは完走時のみ保存する。
 - ノードペア別・ランクペア別の MPI 通信量と、MPI 集合通信の実測は未取得。現在はアプリ集計の宛先分類と YGM の送受信統計を使う。
 - 環境情報の取得元は Linux 前提（`/proc/cpuinfo`）。
+
+### 盤面サイズごとの実行時間の作図
+
+リポジトリのルートで次のコマンドを実行する。上段は測定済みの全盤面、下段は (m, n) = (5, 4) のみを出力する。
+
+```sh
+python3 src/analysis/plot_results.py --by-board
+python3 src/analysis/plot_results.py --board 5 4
+```
+
+出力先は `docs/results/figures/by_board/m<m>_n<n>.{pdf,png}`。横軸は MPI ランク数、縦軸は探索の実行時間（秒）。点は中央値、誤差棒は最小値から最大値までの範囲を表す。
+
+対象は dxlgpu01 の 1 ノードで完走した basic_mancala_ygm の JSON 記録（no_move_loses、metrics 有効、局面一覧出力なし）。同じ盤面・並列数の記録はコミットをまたいで集計する。

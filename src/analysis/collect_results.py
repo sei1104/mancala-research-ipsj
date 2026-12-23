@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Collect current and legacy runs into CSV and compare matching runs in JSON.
+
+Usage:
+    python3 src/analysis/collect_results.py
+    python3 src/analysis/collect_results.py --results-root /path/to/results
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import statistics
+import math
+from collections import defaultdict
+from pathlib import Path
+
+DEFAULT_RESULTS_ROOT = Path(__file__).resolve().parents[2] / "docs" / "results"
+
+
+def flatten(value, prefix: str, row: dict[str, object]) -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            name = f"{prefix}_{key}" if prefix else key
+            flatten(child, name, row)
+    elif isinstance(value, list):
+        if all(not isinstance(item, (dict, list)) for item in value):
+            row[prefix] = ";".join("" if item is None else str(item)
+                                   for item in value)
+        else:
+            row[prefix] = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    elif value is None:
+        row[prefix] = ""
+    elif isinstance(value, bool):
+        row[prefix] = "true" if value else "false"
+    else:
+        row[prefix] = value
+
+
+def load_ranks(path: Path) -> list[dict[str, object]]:
+    if not path.exists():
+        return []
+    ranks = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            ranks.append(json.loads(line))
+    return ranks
+
+
+def summarize_ranks(ranks: list[dict[str, object]]) -> dict[str, object]:
+    summary: dict[str, object] = {}
+    if not ranks:
+        return summary
+    summary["ranks_observed"] = len(ranks)
+    for field in ("elapsed_seconds", "expanded_states", "peak_rss_bytes",
+                  "layer_sync_seconds"):
+        values = [float(rank[field]) for rank in ranks if field in rank]
+        if not values:
+            continue
+        summary[f"rank_{field}_min"] = min(values)
+        summary[f"rank_{field}_max"] = max(values)
+        summary[f"rank_{field}_mean"] = statistics.fmean(values)
+        summary[f"rank_{field}_median"] = statistics.median(values)
+        mean = statistics.fmean(values)
+        summary[f"rank_{field}_imbalance"] = max(values) / mean if mean else ""
+    return summary
+
+
+def run_paths(root: Path):
+    yield from sorted((root / "runs").glob("*/*/run.json"))
+    for game in ("basic", "kalah"):
+        yield from sorted((root / game).glob("*-*/*.json"))
+
+
+def condition(row):
+    # Node names and rank layout vary during scaling experiments.
+    return {key: value for key, value in row.items()
+            if key.startswith(("board_", "provenance_", "output_", "measurement_"))
+            or key in ("schema_version", "program", "launch_threads_per_rank",
+                       "launch_cpu_binding", "environment_cpu_model",
+                       "environment_os_machine", "environment_os_system",
+                       "environment_os_release", "environment_mpi_version",
+                       "environment_ygm_version")}
+
+
+def comparisons(rows):
+    groups = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        elapsed = row.get("result_elapsed_seconds")
+        ranks = row.get("environment_rank_count")
+        nodes = row.get("environment_node_count")
+        if (row.get("status") != "completed" or not ranks or not nodes
+                or not elapsed or elapsed <= 0 or not math.isfinite(elapsed)):
+            continue
+        key = json.dumps(condition(row), sort_keys=True, ensure_ascii=False)
+        layout = (nodes, ranks, row.get("environment_ranks_per_node", ""))
+        groups[key][layout].append(row)
+
+    for key, layouts in groups.items():
+        baseline = [r for layout, runs in layouts.items()
+                    if layout[:2] == (1, 1) for r in runs]
+        ref = statistics.median(r["result_elapsed_seconds"] for r in baseline) if baseline else None
+        for (nodes, ranks, placement), runs in sorted(layouts.items()):
+            times = [r["result_elapsed_seconds"] for r in runs]
+            elapsed = statistics.median(times)
+            speedup = ref / elapsed if ref else None
+            efficiency = 100 * speedup / ranks if ref else None
+            for row in runs:
+                row.update(baseline_seconds=ref, speedup=speedup,
+                           parallel_efficiency_percent=efficiency)
+            yield {
+                "condition": json.loads(key),
+                "nodes": nodes, "ranks": ranks,
+                "ranks_per_node": [int(n) for n in placement.split(";") if n],
+                "sources": [r["source"] for r in runs],
+                "elapsed_seconds": {"median": elapsed, "min": min(times), "max": max(times)},
+                "baseline": {"nodes": 1, "ranks": 1, "median_seconds": ref,
+                             "sources": [r["source"] for r in baseline]} if baseline else None,
+                "speedup": speedup, "parallel_efficiency_percent": efficiency,
+            }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--results-root",
+        default=str(DEFAULT_RESULTS_ROOT),
+        help="results directory",
+    )
+    parser.add_argument(
+        "--output",
+        default="",
+        help="output CSV path (default: <results-root>/derived/runs.csv)",
+    )
+    args = parser.parse_args()
+
+    root = Path(args.results_root).resolve()
+    output = (Path(args.output).resolve() if args.output
+              else root / "derived" / "runs.csv")
+
+    rows: list[dict[str, object]] = []
+    for path in run_paths(root):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        ranks = record.pop("ranks", None)
+        if ranks is None:
+            ranks = load_ranks(path.parent / "ranks.jsonl")
+        row = {"source": str(path.relative_to(root)),
+               "run_dir": str(path.parent.relative_to(root)),
+               "has_layers": bool(record.pop("layers", [])) or
+                             (path.parent / "layers.jsonl").exists()}
+        flatten(record, "", row)
+        row.update(summarize_ranks(ranks))
+        rows.append(row)
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    comparison = output.with_suffix(".json")
+    if comparison == output:
+        parser.error("--output must be a CSV path")
+    comparison.write_text(json.dumps(list(comparisons(rows)), ensure_ascii=False,
+                                     indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    if rows:
+        fieldnames = sorted({key for row in rows for key in row})
+        with output.open("w", encoding="utf-8", newline="") as out:
+            writer = csv.DictWriter(out, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+    else:
+        output.write_text("", encoding="utf-8")
+    print(f"Wrote {len(rows)} runs to {output}")
+
+
+if __name__ == "__main__":
+    main()

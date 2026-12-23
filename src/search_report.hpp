@@ -314,9 +314,9 @@ inline std::filesystem::path results_root() {
     return std::filesystem::path(override_root);
   }
 #ifdef MANCALA_SOURCE_DIR
-  return std::filesystem::path(MANCALA_SOURCE_DIR) / "results";
+  return std::filesystem::path(MANCALA_SOURCE_DIR) / "docs" / "results";
 #else
-  return std::filesystem::path("results");
+  return std::filesystem::path("docs") / "results";
 #endif
 }
 
