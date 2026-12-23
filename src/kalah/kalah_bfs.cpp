@@ -47,7 +47,6 @@ SearchResult<Codec> enumerate(const kalah::Setup &setup, const Codec &codec) {
 } // namespace
 
 int main(int argc, char *argv[]) {
-  search_report::begin(argc, argv);
   if (argc == 2 && std::string_view(argv[1]) == "--help") {
     std::cout << usage;
     return 0;
