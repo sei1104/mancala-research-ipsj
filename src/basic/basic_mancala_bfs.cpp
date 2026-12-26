@@ -36,7 +36,7 @@ constexpr auto progress_interval = std::chrono::seconds{1};
 constexpr std::size_t progress_check_states = 4096;
 
 constexpr std::string_view usage =
-    "Usage: basic_mancala_bfs M N "
+    "Usage: basic_mancala_bfs M N [--experiment NAME] "
     "[--end-rule no_move_loses|empty_own_pits_wins]\n";
 
 Options parse_options(int argc, char *argv[]) {
@@ -121,6 +121,7 @@ int main(int argc, char *argv[]) {
   }
 
   try {
+    search_report::parse_experiment(argc, argv);
     const auto started = unix_time();
     const Options options = parse_options(argc, argv);
     mancala::with_state_codec(options, [&](const auto &codec) {

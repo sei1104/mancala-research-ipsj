@@ -14,7 +14,7 @@ BIN = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/bin").resolve()
 def check(root, game, rule):
     name = "basic_mancala" if game == "basic" else "kalah"
     args = ["2", "1"] + (["--end-rule", rule] if rule else [])
-    folder = root / game / "2-1"
+    folder = root / "trial" / game / "2-1"
     records = []
     states = []
     for ranks in (0, 1, 2):
@@ -25,6 +25,7 @@ def check(root, game, rule):
             cmd.append("--metrics")
         if ranks or not rule:
             cmd.extend(["--dump-states", prefix])
+        cmd.extend(["--experiment", "trial"])
         before = set(folder.glob("*"))
         proc = subprocess.run(cmd, env=dict(os.environ, MANCALA_RESULTS_DIR=str(root)),
                               check=True, timeout=60, stderr=subprocess.PIPE, text=True)
@@ -68,12 +69,18 @@ def check(root, game, rule):
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
+    env = dict(os.environ, MANCALA_RESULTS_DIR=str(root))
+    subprocess.run([BIN / "kalah_bfs", "2", "1"], env=env, check=True)
+    assert len(list((root / "default/kalah/2-1").glob("*.json"))) == 1
+    for invalid in ("../other", ".", "..", "", "a/b"):
+        assert subprocess.run([BIN / "kalah_bfs", "2", "1", "--experiment", invalid],
+                              env=env).returncode != 0
     check(root, "basic", "no_move_loses")
     check(root, "basic", "empty_own_pits_wins")
     check(root, "kalah", None)
     subprocess.run([sys.executable, ROOT / "src/analysis/collect_results.py",
-                    "--results-root", root], check=True)
-    groups = json.loads((root / "derived/runs.json").read_text())
+                    "--results-root", root, "--experiment", "trial"], check=True)
+    groups = json.loads((root / "trial/derived/runs.json").read_text())
     assert len(groups) == 9
     for group in groups:
         assert len(group["baseline"]["sources"]) == 1

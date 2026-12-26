@@ -48,12 +48,13 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 保存先 | `docs/results/<basic または kalah>/<m>-<n>/<開始日時>.json`（日本時間） |
+| 保存先 | `docs/results/<実験コード>/<basic または kalah>/<m>-<n>/<開始日時>.json`（日本時間） |
 | 保存内容 | 実行条件・来歴・集計値・通信量、ランク別と層別の計測値、外部成果物を1ファイルに保存 |
+| 実験コード | 探索・集計・作図で同じ `--experiment NAME` を指定する。省略時は `default` |
 | 保存先の上書き | `MANCALA_RESULTS_DIR` で `docs/results/` に相当するルートを変更可能 |
 | 詳細 | [結果の管理と取得項目](results_management.md) |
 
-旧形式の `docs/results/<ノード数>node/<総ランク数>rank/*.md` は移行前のデータとして残している。新形式の集計は `python3 src/analysis/collect_results.py` で `docs/results/derived/runs.csv` に出力する。
+旧形式の `docs/results/<実験コード>/<ノード数>node/<総ランク数>rank/*.md` は移行前のデータとして残している。新形式の集計は `python3 src/analysis/collect_results.py --experiment NAME` で `docs/results/<実験コード>/derived/runs.csv` に出力する。
 
 ## 基本マンカラの到達局面列挙
 

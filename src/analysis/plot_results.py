@@ -1,7 +1,7 @@
 """Run with python3 src/analysis/plot_results.py (requires matplotlib)."""
 import argparse
 from collections import defaultdict
-from collect_results import DEFAULT_RESULTS_ROOT, run_paths
+from collect_results import add_experiment_options, experiment_root, run_paths
 import json
 import re
 from statistics import median
@@ -9,15 +9,32 @@ from statistics import median
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from plot_axes import rank_axis
 
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--game", choices=("basic", "kalah"), default="basic")
+parser.add_argument("--rule", choices=("no_move_loses", "empty_own_pits_wins", "kalah"))
+add_experiment_options(parser)
+parser.add_argument("--hostname", help="filter single-node runs by host (default: all hosts)")
+parser.add_argument("--metrics", choices=("true", "false"), help="metrics mode")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--by-board", action="store_true", help="Plot elapsed time for each board")
 mode.add_argument("--board", type=int, nargs=2, metavar=("M", "N"), help="Plot one board")
 args = parser.parse_args()
 by_board = args.by_board or args.board is not None
 
-out = DEFAULT_RESULTS_ROOT / "figures"
+root = experiment_root(parser, args)
+out = root / "figures"
+if args.game == "kalah":
+    if args.rule not in (None, "kalah"):
+        parser.error("Basic Mancala rules require --game basic")
+    out /= "kalah"
+elif args.rule == "kalah":
+    parser.error("Use --game kalah for Kalah")
+elif args.rule == "empty_own_pits_wins":
+    out /= args.rule
+
+metrics_modes = set()
 out.mkdir(parents=True, exist_ok=True)
 times = defaultdict(list)
 memory = defaultdict(list)
@@ -26,7 +43,7 @@ states = {}
 
 def normalized_records():
     # Structured records written by search_report::save.
-    for path in run_paths(DEFAULT_RESULTS_ROOT):
+    for path in run_paths(root):
         record = json.loads(path.read_text(encoding="utf-8"))
         if record.get("status") != "completed":
             continue
@@ -53,28 +70,44 @@ def normalized_records():
             "git_commit": provenance["git_commit"],
         }
 
-    if by_board:
+    if by_board or args.game == "kalah":
         return
 
     # Legacy Markdown records under docs/results.
-    for path in sorted(DEFAULT_RESULTS_ROOT.rglob("*.md")):
+    for path in sorted(root.rglob("*.md")):
         for block in re.findall(r"```ini\n(.*?)```", path.read_text(), re.S):
             d = dict(line.split("=", 1) for line in block.splitlines()
                      if "=" in line)
-            yield path, d
+            if "hostname" in d and "max_rank_peak_rss_gb" in d:
+                yield path, d
 
+
+if args.game == "kalah":
+    program, rule, title = "kalah_ygm", "kalah", "Kalah"
+else:
+    program, rule, title = "basic_mancala_ygm", args.rule or "no_move_loses", "Basic Mancala"
+    if rule == "empty_own_pits_wins":
+        title = "Basic Mancala (empty own pits wins)"
 
 for path, d in normalized_records():
-    if (d["program"], d["rule"], d["metrics"], d["dump_states"]) != (
-        "basic_mancala_ygm", "no_move_loses", "true", "false"
-    ):
+    if d["dump_states"] != "false":
         continue
     board = int(d["m"]), int(d["n"])
     nodes, ranks = int(d["node_count"]), int(d["rank_count"])
-    if (nodes, d["hostname"]) not in {(1, "dxlgpu01"), (2, "dxlgpu01,dxlgpu02")}:
-        continue
     if by_board and nodes != 1:
         continue
+    if args.board and board != tuple(args.board):
+        continue
+    if (d["program"], d["rule"]) != (program, rule):
+        continue
+    if args.metrics and d["metrics"] != args.metrics:
+        continue
+    if nodes == 1:
+        if args.hostname and d["hostname"] != args.hostname:
+            continue
+    metrics_modes.add(d["metrics"])
+    if len(metrics_modes) > 1:
+        parser.error("Mixed metrics settings: select --metrics true or false")
     count = int(d["state_count"])
     if states.setdefault(board, count) != count:
         raise ValueError(f"Inconsistent state count for {board} in {path}")
@@ -110,21 +143,106 @@ def plot_board(board):
     high = [max(group) - value for value, group in zip(elapsed, samples)]
     ax = axes("MPI ranks", "Elapsed time (s)")
     ax.figure.set_size_inches(6.4, 3.8)
-    ax.set_title(f"Basic Mancala   (m, n) = ({m}, {n})   ·   1 node")
+    ax.set_title(f"{title}   (m, n) = ({m}, {n})   ·   1 node")
     ax.errorbar(ranks, elapsed, yerr=[low, high], color="#0072B2",
                 marker="o", markersize=5, capsize=3, linewidth=1.7)
-    ax.set_xticks(ranks)
+    rank_axis(ax, ranks)
     ax.set_ylim(bottom=0)
     for ext in ("pdf", "png"):
         ax.figure.savefig(out / f"m{m}_n{n}.{ext}", dpi=220)
     plt.close(ax.figure)
 
 
+def plot_measured():
+    """Use measured boards and layouts instead of the fixed manuscript series."""
+    outputs = []
+
+    def export(ax, path, subtitle):
+        ax.set_title(f"{title} · {subtitle}", fontsize=11)
+        ax.legend(frameon=False, fontsize=8, ncol=2)
+        for ext in ("pdf", "png"):
+            ax.figure.savefig(path.with_suffix("." + ext), dpi=220)
+        plt.close(ax.figure)
+        outputs.append(path)
+
+    ax = axes("Pits per side $m$", "Reachable states")
+    if len(set(states.values())) > 1:
+        ax.set_yscale("log")
+    else:
+        ax.set_ylim(bottom=0)
+    ax.set_xticks(sorted({m for m, n in states}))
+    for i, n in enumerate(sorted({n for m, n in states})):
+        pits = sorted(m for m, stones in states if stones == n)
+        color, marker = styles[i % len(styles)]
+        ax.plot(pits, [states[m, n] for m in pits], color=color, marker=marker,
+                label=f"n={n}")
+    export(ax, out / "states", "Reachable states")
+
+    for speed in (False, True):
+        series = {}
+        for board in sorted(states):
+            ranks = sorted(r for b, nodes, r in times if b == board and nodes == 1)
+            if not ranks:
+                continue
+            if speed:
+                if 1 not in ranks or len(ranks) < 2:
+                    continue
+                base = median(times[board, 1, 1])
+                values = [base / median(times[board, 1, r]) for r in ranks]
+            else:
+                values = [median(memory[board, 1, r]) for r in ranks]
+            series[board] = ranks, values
+        name = "speedup" if speed else "memory"
+        if not series:
+            print(f"Skipping {name}: insufficient single-node measurements")
+            continue
+        ax = axes("MPI ranks (1 node)",
+                  "Speedup vs. 1 rank" if speed else "Max. rank peak RSS (GB)")
+        ticks = sorted({r for ranks, _ in series.values() for r in ranks})
+        ax.figure.set_size_inches(6.4, 3.8)
+        rank_axis(ax, ticks)
+        if speed:
+            ax.plot(ticks, ticks, "--", color=".55", label="Ideal")
+        for i, (board, (ranks, values)) in enumerate(series.items()):
+            color, marker = styles[i % len(styles)]
+            ax.plot(ranks, values, color=color, marker=marker, label=str(board))
+        ax.set_ylim(bottom=0)
+        export(ax, out / name, "1 node")
+
+    boards = [b for b in sorted(states)
+              if len({nodes for board, nodes, r in times if board == b}) > 1]
+    if boards:
+        layouts = sorted({(nodes, r) for b, nodes, r in times if b in boards})
+        ax = axes("Nodes / total MPI ranks", "Elapsed time (s)")
+        for i, board in enumerate(boards):
+            points = [(j, t) for j, (nodes, r) in enumerate(layouts)
+                      for t in times.get((board, nodes, r), [])]
+            color, marker = styles[i % len(styles)]
+            ax.scatter(*zip(*points), color=color, marker=marker, label=str(board))
+        ax.set_xticks(range(len(layouts)), [f"{n} / {r}" for n, r in layouts])
+        ax.set_yscale("log")
+        export(ax, out / "nodes", "One point per run")
+    else:
+        print("Skipping nodes: no board measured on multiple node counts")
+    print(f"Wrote {len(outputs)} plots (PDF and PNG) to {out}")
+
+
+if not states:
+    parser.error(f"No matching completed {program} runs for {rule} in {root}")
+# Keep the original paper layout only for its complete benchmark dataset.
+paper = (rule == "no_move_loses" and args.experiment == "dxlgpu"
+         and all((board, 1, 1) in times for board in [(4, 3), (5, 4), (6, 3)])
+         and all(((6, 3), nodes, ranks) in times for nodes, ranks in [(1, 16), (2, 32)]))
+if not by_board and not paper:
+    plot_measured()
+    raise SystemExit
+
+
 if by_board:
     available = {board for board, nodes, rank in times}
     selected = {tuple(args.board)} if args.board else available
     if not available:
-        parser.error("No matching single-node JSON records for dxlgpu01")
+        parser.error("No matching single-node JSON records")
     if selected - available:
         parser.error(f"No measurements for boards {sorted(selected - available)}")
     out = out / "by_board"

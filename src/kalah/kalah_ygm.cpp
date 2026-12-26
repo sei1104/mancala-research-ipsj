@@ -21,7 +21,7 @@
 namespace {
 
 constexpr std::string_view usage =
-    "Usage: kalah_ygm M N [--metrics] [--dump-states PREFIX]\n";
+    "Usage: kalah_ygm M N [--experiment NAME] [--metrics] [--dump-states PREFIX]\n";
 
 template <typename Codec> class SparseVisited {
 public:
@@ -355,6 +355,7 @@ int main(int argc, char *argv[]) {
   }
 
   try {
+    search_report::parse_experiment(argc, argv);
     const auto options = kalah::parse_bfs_options(argc, argv, /*allow_metrics=*/true);
     const auto table_size = kalah::DenseStateCodec::table_size(options.setup);
     if (table_size != 0) {

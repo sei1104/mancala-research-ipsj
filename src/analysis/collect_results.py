@@ -3,7 +3,7 @@
 
 Usage:
     python3 src/analysis/collect_results.py
-    python3 src/analysis/collect_results.py --results-root /path/to/results
+    python3 src/analysis/collect_results.py --experiment dxlgpu
 """
 from __future__ import annotations
 
@@ -12,10 +12,29 @@ import csv
 import json
 import statistics
 import math
+import os
 from collections import defaultdict
 from pathlib import Path
 
 DEFAULT_RESULTS_ROOT = Path(__file__).resolve().parents[2] / "docs" / "results"
+
+
+def add_experiment_options(parser):
+    parser.add_argument("--results-root", type=Path,
+                        default=Path(os.environ.get("MANCALA_RESULTS_DIR") or DEFAULT_RESULTS_ROOT),
+                        help="parent directory containing experiments")
+    parser.add_argument("--experiment", default="default", metavar="NAME",
+                        help="experiment directory name (default: default)")
+
+
+def experiment_root(parser, args):
+    name = args.experiment
+    if not name or name in (".", "..") or name.startswith("-") or "/" in name or "\\" in name:
+        parser.error("--experiment must be a single directory name")
+    root = args.results_root.resolve() / name
+    if not root.is_dir():
+        parser.error(f"Experiment directory not found: {root}")
+    return root
 
 
 def flatten(value, prefix: str, row: dict[str, object]) -> None:
@@ -122,19 +141,15 @@ def comparisons(rows):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--results-root",
-        default=str(DEFAULT_RESULTS_ROOT),
-        help="results directory",
-    )
+    add_experiment_options(parser)
     parser.add_argument(
         "--output",
         default="",
-        help="output CSV path (default: <results-root>/derived/runs.csv)",
+        help="output CSV path (default: <results-root>/<experiment>/derived/runs.csv)",
     )
     args = parser.parse_args()
 
-    root = Path(args.results_root).resolve()
+    root = experiment_root(parser, args)
     output = (Path(args.output).resolve() if args.output
               else root / "derived" / "runs.csv")
 

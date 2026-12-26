@@ -8,7 +8,7 @@
 
 namespace {
 
-constexpr std::string_view usage = "Usage: kalah_bfs M N [--dump-states PREFIX]\n";
+constexpr std::string_view usage = "Usage: kalah_bfs M N [--experiment NAME] [--dump-states PREFIX]\n";
 
 template <typename Codec> struct SearchResult {
   kalah::StateSet<Codec> visited;
@@ -54,6 +54,7 @@ int main(int argc, char *argv[]) {
   }
 
   try {
+    search_report::parse_experiment(argc, argv);
     const auto started = std::chrono::steady_clock::now();
     const kalah::BfsOptions options = kalah::parse_bfs_options(argc, argv);
     kalah::with_sequential_codec(options.setup, [&](const auto &codec) {

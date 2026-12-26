@@ -308,16 +308,42 @@ inline std::string env_or(const char *name, std::string fallback = {}) {
   return fallback;
 }
 
-inline std::filesystem::path results_root() {
-  const std::string override_root = env_or("MANCALA_RESULTS_DIR");
-  if (!override_root.empty()) {
-    return std::filesystem::path(override_root);
+inline std::string &experiment_code() {
+  static std::string code = "default";
+  return code;
+}
+
+// Capture the original command in begin() before removing the shared option.
+inline void parse_experiment(int &argc, char **argv) {
+  bool found = false;
+  for (int i = 1; i < argc; ++i) {
+    if (std::string_view(argv[i]) != "--experiment") {
+      continue;
+    }
+    if (found || i + 1 == argc) {
+      throw std::invalid_argument("Expected one --experiment NAME");
+    }
+    const std::string name = argv[i + 1];
+    if (name.empty() || name.front() == '-' || name == "." || name == ".." ||
+        name.find_first_of("/\\") != std::string::npos) {
+      throw std::invalid_argument("Experiment must be a single directory name");
+    }
+    experiment_code() = name;
+    found = true;
+    std::move(argv + i + 2, argv + argc + 1, argv + i);
+    argc -= 2;
+    --i;
   }
+}
+
+inline std::filesystem::path results_root() {
 #ifdef MANCALA_SOURCE_DIR
-  return std::filesystem::path(MANCALA_SOURCE_DIR) / "docs" / "results";
+  const auto base = std::filesystem::path(MANCALA_SOURCE_DIR) / "docs" / "results";
 #else
-  return std::filesystem::path("docs") / "results";
+  const auto base = std::filesystem::path("docs") / "results";
 #endif
+  return std::filesystem::path(env_or("MANCALA_RESULTS_DIR", base.string())) /
+         experiment_code();
 }
 
 inline std::string macro_or(std::string_view value) {

@@ -5,21 +5,21 @@ Run src/analysis/collect_results.py first. Example:
     python3 src/analysis/collect_results.py
     python3 src/analysis/plot_comparison.py --m 5 --n 4
 
-Filtering uses columns in docs/results/derived/runs.csv. Aggregation is the median
+Filtering uses columns in docs/results/<experiment>/derived/runs.csv. Aggregation is the median
 over repetitions; error bars show min-max when multiple runs exist.
 """
 from __future__ import annotations
 
 import argparse
 import csv
-from collect_results import DEFAULT_RESULTS_ROOT, condition
+from collect_results import add_experiment_options, condition, experiment_root
 import statistics
 from collections import defaultdict
-from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from plot_axes import rank_axis
 
 
 def number(row: dict[str, str], key: str) -> float | None:
@@ -54,7 +54,6 @@ def matches(row: dict[str, str], args: argparse.Namespace) -> bool:
         "program": args.program,
         "board_game": args.game,
         "board_rule": args.rule,
-        "experiment_id": args.experiment,
         "output_dump_states": args.dump_states,
     }
     for column, expected in filters.items():
@@ -72,12 +71,10 @@ def matches(row: dict[str, str], args: argparse.Namespace) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--results-root",
-                        default=str(DEFAULT_RESULTS_ROOT))
-    parser.add_argument("--program", default="basic_mancala_ygm")
+    add_experiment_options(parser)
+    parser.add_argument("--program")
     parser.add_argument("--game", default="basic")
-    parser.add_argument("--rule", default="no_move_loses")
-    parser.add_argument("--experiment", default=None)
+    parser.add_argument("--rule")
     parser.add_argument("--m", type=int, default=None)
     parser.add_argument("--n", type=int, default=None)
     parser.add_argument("--hostname", default=None)
@@ -85,7 +82,13 @@ def main() -> None:
     parser.add_argument("--output-prefix", default="comparison")
     args = parser.parse_args()
 
-    root = Path(args.results_root).resolve()
+    kalah = args.game == "kalah"
+    if args.program is None:
+        args.program = "kalah_ygm" if kalah else "basic_mancala_ygm"
+    if args.rule is None:
+        args.rule = "kalah" if kalah else "no_move_loses"
+
+    root = experiment_root(parser, args)
     table = root / "derived" / "runs.csv"
     if not table.exists():
         raise SystemExit(f"{table} not found; run src/analysis/collect_results.py first")
@@ -124,6 +127,10 @@ def main() -> None:
     markers = ["o", "s", "^", "D", "v", "P"]
     node_counts = sorted({nodes for nodes, _ in series})
     out_dir = root / "figures"
+    if kalah:
+        out_dir /= "kalah"
+    if args.rule == "empty_own_pits_wins":
+        out_dir /= args.rule
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Performance figure: elapsed time and speedup.
@@ -162,6 +169,7 @@ def main() -> None:
         ax_speed.set_title(f"Baseline: {baseline_key[0]} node / "
                            f"{baseline_key[1]} rank(s)", fontsize=9)
     for ax in (ax_time, ax_speed):
+        rank_axis(ax, [rank for _, rank in series])
         ax.spines[["top", "right"]].set_visible(False)
         ax.legend(frameon=False, fontsize=8)
     for ext in ("pdf", "png"):

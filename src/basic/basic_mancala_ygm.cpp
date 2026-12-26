@@ -42,7 +42,7 @@ template <typename Key>
 using VisitedMap = std::unordered_map<Key, std::monostate, KeyHash>;
 
 constexpr std::string_view usage =
-    "Usage: basic_mancala_ygm M N "
+    "Usage: basic_mancala_ygm M N [--experiment NAME] "
     "[--end-rule no_move_loses|empty_own_pits_wins] "
     "[--metrics] [--dump-states PREFIX]\n";
 
@@ -444,6 +444,7 @@ int main(int argc, char *argv[]) {
 
   Options options{};
   try {
+    search_report::parse_experiment(argc, argv);
     options = parse_options(argc, argv);
   } catch (const std::invalid_argument &error) {
     if (world.rank0()) {
