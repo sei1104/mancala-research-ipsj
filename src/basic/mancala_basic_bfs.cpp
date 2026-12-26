@@ -1,4 +1,4 @@
-#include "basic_mancala_result.hpp"
+#include "mancala_basic_result.hpp"
 
 #include <cerrno>
 #include <chrono>
@@ -36,17 +36,12 @@ constexpr auto progress_interval = std::chrono::seconds{1};
 constexpr std::size_t progress_check_states = 4096;
 
 constexpr std::string_view usage =
-    "Usage: basic_mancala_bfs M N [--experiment NAME] "
-    "[--end-rule no_move_loses|empty_own_pits_wins]\n";
+    "Usage: mancala_basic_bfs M N [--experiment NAME]\n";
 
 Options parse_options(int argc, char *argv[]) {
   Options options = mancala::parse_board(argc, argv);
-  for (int i = 3; i < argc; i += 2) {
-    const std::string_view flag = argv[i];
-    if (i + 1 == argc) {
-      throw std::invalid_argument("Missing value for " + std::string(flag));
-    }
-    options.end_rule = mancala::parse_end_rule(flag, argv[i + 1]);
+  if (argc > 3) {
+    throw std::invalid_argument("Unknown option: " + std::string(argv[3]));
   }
   return options;
 }
@@ -74,7 +69,7 @@ SearchResult<typename Codec::Key> enumerate(const Options &options,
   for (;;) {
     for (const Key *state : current) {
       const bool has_legal_move = successors.expand(
-          *state, options.end_rule, [&](const Key &candidate, bool extra_turn) {
+          *state, [&](const Key &candidate, bool extra_turn) {
             ++result.edges;
             result.extra_turn_edges += extra_turn;
             const auto [position, inserted] = result.visited.insert(candidate);
@@ -132,7 +127,7 @@ int main(int argc, char *argv[]) {
 
       print_progress(result, 0);
       mancala::report_bfs_result(
-          options, "basic_mancala_bfs", search_report::sequential_resources(),
+          options, "mancala_basic_bfs", search_report::sequential_resources(),
           {result.visited.size(), result.edges, result.extra_turn_edges,
            result.terminal_states, result.depth, elapsed});
     });

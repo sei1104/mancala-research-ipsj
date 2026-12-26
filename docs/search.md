@@ -48,7 +48,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 保存先 | `docs/results/<実験コード>/<basic または kalah>/<m>-<n>/<開始日時>.json`（日本時間） |
+| 保存先 | `docs/results/<実験コード>/<mancala_basic または kalah>/<m>-<n>/<開始日時>.json`（日本時間） |
 | 保存内容 | 実行条件・来歴・集計値・通信量、ランク別と層別の計測値、外部成果物を1ファイルに保存 |
 | 実験コード | 探索・集計・作図で同じ `--experiment NAME` を指定する。省略時は `default` |
 | 保存先の上書き | `MANCALA_RESULTS_DIR` で `docs/results/` に相当するルートを変更可能 |
@@ -56,13 +56,12 @@
 
 旧形式の `docs/results/<実験コード>/<ノード数>node/<総ランク数>rank/*.md` は移行前のデータとして残している。新形式の集計は `python3 src/analysis/collect_results.py --experiment NAME` で `docs/results/<実験コード>/derived/runs.csv` に出力する。
 
-## 基本マンカラの到達局面列挙
+## マンカラ・ベーシックの到達局面列挙
 
 ### 引数
 
 | 引数名 | 対象 | 意味 |
 | --- | --- | --- |
-| `--end-rule RULE` | 両版 | 終局規則。`no_move_loses`（既定値）または `empty_own_pits_wins` |
 | `--metrics` | YGM 版 | BFS 層の幅、ランク別の展開数・後続候補の宛先別件数・同期時間を標準エラー出力に表示。宛先別件数と時間は指定なしでも記録する |
 | `--dump-states PREFIX` | YGM 版 | ランクごとに `PREFIX.rank<ランク番号>.txt` を出力。1行に1局面の pit 石数を空白区切りで記録 |
 
@@ -70,9 +69,9 @@
 
 | 対象 | リポジトリルートからのコマンド |
 | --- | --- |
-| 逐次版 | `./build/bin/basic_mancala_bfs 2 1 --end-rule no_move_loses` |
-| YGM 版（2ランク） | `mpirun -n 2 ./build/bin/basic_mancala_ygm 2 1 --end-rule no_move_loses` |
-| YGM 版（1〜32ランク、Bash） | `for ranks in {1..32}; do mpirun -n "$ranks" --bind-to core ./build/bin/basic_mancala_ygm 2 1 --metrics; done` |
+| 逐次版 | `./build/bin/mancala_basic_bfs 2 1` |
+| YGM 版（2ランク） | `mpirun -n 2 ./build/bin/mancala_basic_ygm 2 1` |
+| YGM 版（1〜32ランク、Bash） | `for ranks in {1..32}; do mpirun -n "$ranks" --bind-to core ./build/bin/mancala_basic_ygm 2 1 --metrics; done` |
 
 ### 局面と辺
 
@@ -81,13 +80,9 @@
 | 局面キー | 手番側の pit 石数、その後に相手側の pit 石数 |
 | 局面の同一性 | pit 石数の並びが同じなら同一局面。store の石数と南北の区別は省く |
 | 着手 | 両 store の石数を 0 として盤面を復元し、両 store を含む経路に石を撒く |
-| 手番交代 | 局面キーの前半と後半を入れ替える |
-| 終局 | 局面キーの前半はすべて 0 |
-
-| 終局規則 | 判定時点 | 終局条件 | 局面キーの前半 |
-| --- | --- | --- | --- |
-| `no_move_loses` | 手番更新後 | 次の手番側に合法手がない | 次の手番側の pit |
-| `empty_own_pits_wins` | 撒いた直後、手番更新前 | 着手側の pit がすべて空 | 着手側の pit |
+| 終局 | 撒いた直後に着手側の pit がすべて空なら、その側の勝ち。手番を更新せず、空の側をキーの前半に残す |
+| 連続着手 | 終局せず、最後の石がどちらかの store に入った場合は、局面キーの前半と後半を入れ替えない |
+| 手番交代 | 終局せず、最後の石が pit に入った場合は、局面キーの前半と後半を入れ替える |
 
 ### 局面キーの格納
 
@@ -114,15 +109,11 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| `extra_turn_edges` の集計 | `no_move_loses` では、手番を維持した直後に着手不能で終局する辺も含む |
-| 保存ファイル名（`m=2`、`n=1`） | `no_move_loses` は `m2_n1_basic_nml.md`、`empty_own_pits_wins` は `m2_n1_basic_eopw.md` |
+| `extra_turn_edges` | 終局せずに同じプレイヤーが続けて着手する辺の数 |
+| `terminal_states` | 勝利が確定した到達局面の数。同じ局面に至る着手が複数あっても1局面と数える |
+| 保存先（`m=2`、`n=1`） | `docs/results/<実験コード>/mancala_basic/2-1/<開始日時>.json` |
 
-### 先行実装との対応
-
-| 比較対象 | 集計上の対応 |
-| --- | --- |
-| 先行逐次版の `no_move_loses` | 局面キー・辺・終局の定義が共通 |
-| 先行 YGM 版の `empty_own_pits_wins` | 本実装は即勝利先を到達局面に含める。先行 YGM 版は即勝利の着手を別に集計 |
+[ルールの詳細](rules.md#3-マンカラベーシック) · [集計と作図](results_management.md#6-集計と作図)
 
 ## カラハの到達局面列挙
 

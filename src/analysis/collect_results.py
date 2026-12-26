@@ -85,9 +85,36 @@ def summarize_ranks(ranks: list[dict[str, object]]) -> dict[str, object]:
     return summary
 
 
+GAME_RULES = {
+    "mancala_basic": ("mancala_basic",),
+    "kalah": ("kalah",),
+    "basic": ("no_move_loses", "empty_own_pits_wins"),
+}
+
+
+def add_game_options(parser):
+    parser.add_argument("--game", choices=GAME_RULES,
+                        help="default: mancala_basic; basic selects legacy data")
+    parser.add_argument("--rule", help="optional rule filter for legacy data")
+
+
+def select_game(parser, args):
+    if args.game is None:
+        args.game = next((game for game, rules in GAME_RULES.items()
+                          if args.rule in rules), "mancala_basic")
+    rules = GAME_RULES[args.game]
+    if args.rule is None:
+        args.rule = rules[0]
+    if args.rule not in rules:
+        parser.error(f"Invalid rule for {args.game}: {args.rule}")
+    if args.game == "basic":
+        return "basic_mancala_ygm", "" if args.rule == "no_move_loses" else args.rule
+    return f"{args.game}_ygm", args.game
+
+
 def run_paths(root: Path):
     yield from sorted((root / "runs").glob("*/*/run.json"))
-    for game in ("basic", "kalah"):
+    for game in GAME_RULES:
         yield from sorted((root / game).glob("*-*/*.json"))
 
 

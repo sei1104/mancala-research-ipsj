@@ -11,19 +11,22 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/bin").resolve()
 
 
-def check(root, game, rule):
-    name = "basic_mancala" if game == "basic" else "kalah"
-    args = ["2", "1"] + (["--end-rule", rule] if rule else [])
-    folder = root / "trial" / game / "2-1"
+CASES = (("mancala_basic", 2, 1), ("mancala_basic", 2, 4), ("kalah", 2, 1))
+RANKS = (0, 1, 2)  # 0 denotes the sequential executable.
+
+
+def check(root, game, m, n):
+    args = [str(m), str(n)]
+    folder = root / "trial" / game / f"{m}-{n}"
     records = []
     states = []
-    for ranks in (0, 1, 2):
-        prefix = root / f"states-{game}-{rule}-{ranks}"
-        cmd = [BIN / (name + "_bfs"), *args]
+    for ranks in RANKS:
+        prefix = root / f"states-{game}-{m}-{n}-{ranks}"
+        cmd = [BIN / (game + "_bfs"), *args]
         if ranks:
-            cmd = ["mpirun", "-n", str(ranks), BIN / (name + "_ygm"), *args]
+            cmd = ["mpirun", "-n", str(ranks), BIN / (game + "_ygm"), *args]
             cmd.append("--metrics")
-        if ranks or not rule:
+        if ranks or game == "kalah":
             cmd.extend(["--dump-states", prefix])
         cmd.extend(["--experiment", "trial"])
         before = set(folder.glob("*"))
@@ -33,9 +36,11 @@ def check(root, game, rule):
         assert path.suffix == ".json"
         run = json.loads(path.read_text())
         assert "experiment_id" not in run and "run_id" not in run
+        assert run["board"]["game"] == run["board"]["rule"] == game
+        assert run["program"] == game + ("_ygm" if ranks else "_bfs")
         result = run["result"]
         records.append({k: v for k, v in result.items() if k != "elapsed_seconds"})
-        if ranks or not rule:
+        if ranks or game == "kalah":
             lines = [line for f in root.glob(prefix.name + "*.txt")
                      for line in f.read_text().splitlines()]
             assert len(lines) == len(set(lines)) == result["state_count"]
@@ -65,6 +70,14 @@ def check(root, game, rule):
                                 / ranks, abs_tol=1e-8)
     assert records[0] == records[1] == records[2], records
     assert all(s == states[0] for s in states)
+    if game == "mancala_basic":
+        # Counts verified with an independent sowing loop.
+        expected = {(2, 1): (14, 13, 3, 4), (2, 4): (183, 240, 75, 19)}
+        fields = ("state_count", "edges", "extra_turn_edges", "terminal_states")
+        assert tuple(records[0][key] for key in fields) == expected[m, n]
+        if (m, n) == (2, 4):
+            # Sowing the second pit ends in the opponent's store. Keep mover first.
+            assert "4 0 5 5" in states[0]
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -75,13 +88,12 @@ with tempfile.TemporaryDirectory() as tmp:
     for invalid in ("../other", ".", "..", "", "a/b"):
         assert subprocess.run([BIN / "kalah_bfs", "2", "1", "--experiment", invalid],
                               env=env).returncode != 0
-    check(root, "basic", "no_move_loses")
-    check(root, "basic", "empty_own_pits_wins")
-    check(root, "kalah", None)
+    for game, m, n in CASES:
+        check(root, game, m, n)
     subprocess.run([sys.executable, ROOT / "src/analysis/collect_results.py",
                     "--results-root", root, "--experiment", "trial"], check=True)
     groups = json.loads((root / "trial/derived/runs.json").read_text())
-    assert len(groups) == 9
+    assert len(groups) == len(CASES) * len(RANKS)
     for group in groups:
         assert len(group["baseline"]["sources"]) == 1
         ratio = group["baseline"]["median_seconds"] / group["elapsed_seconds"]["median"]

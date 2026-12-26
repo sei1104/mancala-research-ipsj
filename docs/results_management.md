@@ -6,25 +6,25 @@
 
 ```text
 docs/results/<実験コード>/
-  basic/2-1/2026-12-23_14-30-15.json
+  mancala_basic/2-1/2026-12-23_14-30-15.json
   kalah/5-4/2026-12-23_15-12-02.json
   derived/runs.json
   derived/runs.csv
-  figures/by_board/
+  figures/mancala_basic/by_board/
   figures/kalah/by_board/
 ```
 
 探索、集計、作図のすべてで同じ `--experiment NAME` を指定する。NAME はホスト名とは独立した任意のフォルダ名。省略すると `default` を使う。`.`、`..`、先頭がハイフンの名前、パス区切りを含む名前は使えない。探索時に保存先を作成する。集計と作図は選択した実験だけを読み、存在しない名前を指定すると停止する。
 
 ```sh
-mpirun -n 2 build/bin/basic_mancala_ygm 2 1 --metrics --experiment trial01
+mpirun -n 2 build/bin/mancala_basic_ygm 2 1 --metrics --experiment trial01
 mpirun -n 2 build/bin/kalah_ygm 2 1 --metrics --experiment trial01
 python3 src/analysis/collect_results.py --experiment trial01
 python3 src/analysis/plot_results.py --experiment trial01 --by-board
 python3 src/analysis/plot_results.py --experiment trial01 --game kalah --by-board
 ```
 
-逐次版の `basic_mancala_bfs` と `kalah_bfs` でも同じ指定ができる。環境変数 `MANCALA_RESULTS_DIR` は実験フォルダの親を変更する。Python では `--results-root` が環境変数より優先される。たとえば `--results-root /work/results --experiment trial01` なら対象は `/work/results/trial01/` になる。
+逐次版の `mancala_basic_bfs` と `kalah_bfs` でも `--experiment NAME` を指定できる。環境変数 `MANCALA_RESULTS_DIR` は実験フォルダの親を変更する。Python では `--results-root` が環境変数より優先される。たとえば `--results-root /work/results --experiment trial01` なら対象は `/work/results/trial01/` になる。
 
 移行時は既存の記録を `dxlgpu`、`mc003`、`sei-archlaptop`、`miyabi` に分けた。旧 Markdown のホスト名がない3件は元の配置に従い dxlgpu に残し、作図から除外した。移行前の混合集計は `legacy-mixed/derived/` に保管した。元 JSON の `results_root` は実行時の記録のまま保持している。移行後のファイルは各実験の集計表の `source` を実験フォルダからの相対パスとして参照する。
 
@@ -44,7 +44,7 @@ python3 src/analysis/plot_results.py --experiment trial01 --game kalah --by-boar
 | `output` | `dump_states`, `metrics` |
 | `measurement` | `elapsed_scope`（計測区間の説明）、`timing_clock`（計測時計） |
 
-`mpirun -n 2 build/bin/kalah_ygm 2 1 --metrics` のように指定すると、基本マンカラの YGM 版と同様に、ランク0が各層の深さと幅を、各ランクが展開数・宛先別候補数・同期時間を標準エラーに出力する。`--dump-states PREFIX` と併用できる。省略時も JSON の探索統計は保存される。
+`mpirun -n 2 build/bin/kalah_ygm 2 1 --metrics` のように指定すると、マンカラ・ベーシックの YGM 版と同様に、ランク0が各層の深さと幅を、各ランクが展開数・宛先別候補数・同期時間を標準エラーに出力する。`--dump-states PREFIX` と併用できる。省略時も JSON の探索統計は保存される。
 
 ### provenance
 
@@ -85,9 +85,9 @@ python3 src/analysis/plot_results.py --experiment trial01 --game kalah --by-boar
 
 | プログラム | 計測区間 | 時計 |
 | --- | --- | --- |
-| `basic_mancala_bfs` | 引数処理前からBFS完了まで（出力を除く） | wall clock |
+| `mancala_basic_bfs` | 引数処理前からBFS完了まで（出力を除く） | wall clock |
 | `kalah_bfs` | 引数処理前からBFS完了まで（局面出力を除く） | `std::chrono::steady_clock` |
-| `basic_mancala_ygm`, `kalah_ygm` | 初期化後のバリアから初期局面発見を含むBFS終了まで。ランク別時間の最大値。初期化と局面出力を除く | `MPI_Wtime` |
+| `mancala_basic_ygm`, `kalah_ygm` | 初期化後のバリアから初期局面発見を含むBFS終了まで。ランク別時間の最大値。初期化と局面出力を除く | `MPI_Wtime` |
 
 ### memory
 
@@ -119,7 +119,7 @@ python3 src/analysis/plot_results.py --experiment trial01 --game kalah --by-boar
 
 補足:
 
-- `candidates_same_rank` などの宛先別候補数と発見要求数は両YGM版で常時集計する。基本マンカラの `--metrics` は進捗などのログ出力を追加する。
+- `candidates_same_rank` などの宛先別候補数と発見要求数は両YGM版で常時集計する。マンカラ・ベーシックの `--metrics` は進捗などのログ出力を追加する。
 - `candidates_*` は辺を生成した時点の件数（重複判定前）、`discovery_messages_*` は担当ランクが他ランクの場合に発見処理へ渡した件数（これも重複判定前）である。
 - 同一ノード判定はランク番号の割り算ではなく、YGM の共有メモリグループ（`layout().is_local`）を使う。
 - `ygm_isend_bytes` は YGM が MPI へ渡した送信バイト数であり、ノード内・ノード間の内訳や MPI の下位プロトコルのヘッダは含まない。ノード間の内訳はアプリ集計の宛先別件数と合わせて解釈する。
@@ -166,15 +166,16 @@ YGM 版が BFS 層ごとに1要素出力する。`--metrics` の有無にかか�
 ## 6. 集計と作図
 
 ```sh
-python3 src/analysis/collect_results.py --experiment dxlgpu
-python3 src/analysis/plot_comparison.py --experiment dxlgpu --m 2 --n 1 --rule no_move_loses
-python3 tests/test_results.py build/bin
+python3 src/analysis/collect_results.py --experiment trial01
+python3 src/analysis/plot_comparison.py --experiment trial01 --m 2 --n 1 --game mancala_basic
 ```
+
+`collect_results.py` は新旧のゲームをまとめて読み込み、ゲームとルールを区別して集計する。両作図スクリプトは引数を省略するとマンカラ・ベーシック（`--game mancala_basic`）を選び、図を `figures/mancala_basic/` に保存する。JSON の `board.game` と `board.rule` はともに `mancala_basic`。探索時の終局規則は固定で、`--end-rule` は使用できない。
 
 集計時は `--results-root` で入力先を指定できる。旧形式の `runs/*/*/run.json` と隣接する `ranks.jsonl` も読み込む。元データは変更しない。
 
 - `derived/runs.csv` は元ファイルの相対パス、実行条件、計測値、ランク別統計を1実行1行で記録する。
-- `derived/runs.json` は条件別の比較表。実行プログラム、盤面、終了規則、スキーマ、ビルド、CPU・OS・MPI・YGM、スレッド数、CPU割り当て設定、出力設定、計測範囲が一致する完走データのうち探索時間が正のものを使う。ホスト名は条件に含めない。未コミット変更の中身が異なる実験は保存先を分ける。
+- `derived/runs.json` は条件別の比較表。実行プログラム、盤面、ルールセット、スキーマ、ビルド、CPU・OS・MPI・YGM、スレッド数、CPU割り当て設定、出力設定、計測範囲が一致する完走データのうち探索時間が正のものを使う。ホスト名は条件に含めない。未コミット変更の中身が異なる実験は保存先を分ける。
 - ノード数・ランク数・ノードごとの配置別に探索時間の中央値、最小、最大と元ファイル一覧を保存する。基準は同条件の1ノード1ランク。速度向上率は基準中央値÷対象中央値、並列効率は速度向上率÷総ランク数×100。CSVにも各実行が属する群の値を載せる。基準がない場合はJSONでは `null`、CSVでは空欄とする。
 
 ## 7. 現時点の制限
@@ -185,18 +186,18 @@ python3 tests/test_results.py build/bin
 
 ### 盤面サイズごとの実行時間の作図
 
-リポジトリのルートで次のコマンドを実行する。上段は測定済みの全盤面、下段は (m, n) = (5, 4) のみを出力する。
+リポジトリのルートで次のコマンドを実行する。上段は測定済みの全盤面、下段は (m, n) = (2, 1) のみを出力する。
 
 ```sh
-python3 src/analysis/plot_results.py --experiment dxlgpu --by-board
-python3 src/analysis/plot_results.py --experiment dxlgpu --board 5 4
+python3 src/analysis/plot_results.py --experiment trial01 --by-board
+python3 src/analysis/plot_results.py --experiment trial01 --board 2 1
 ```
 
-出力先は `docs/results/<実験コード>/figures/by_board/m<m>_n<n>.{pdf,png}`。横軸は MPI ランク数、縦軸は探索の実行時間（秒）。点は中央値、誤差棒は最小値から最大値までの範囲を表す。
+出力先は `docs/results/<実験コード>/figures/mancala_basic/by_board/m<m>_n<n>.{pdf,png}`。横軸は MPI ランク数、縦軸は探索の実行時間（秒）。点は中央値、誤差棒は最小値から最大値までの範囲を表す。
 
-対象は選択した実験で1ノードで完走した basic_mancala_ygm の JSON 記録（no_move_loses、局面一覧出力なし）。同じ盤面・並列数の記録はコミットをまたいで集計する。
+対象は選択した実験で1ノードで完走した `mancala_basic_ygm` の JSON 記録（局面一覧出力なし）。同じ盤面・並列数の記録はコミットをまたいで集計する。
 
-盤面指定なしの `python3 src/analysis/plot_results.py --experiment dxlgpu` は従来の論文用の図を出力する。他の実験ではカラハと同じく、実測した盤面・ランク数から作図する。
+盤面指定なしの `python3 src/analysis/plot_results.py --experiment trial01` は、測定済みの盤面とランク数から到達局面数、メモリ使用量、速度向上率、ノード数別の実行時間を作図する。比較条件が不足する図は省略する。
 
 ### カラハの作図
 
@@ -215,17 +216,17 @@ python3 src/analysis/plot_results.py --experiment mc003 --game kalah --board 2 1
 
 2行目は1ノードの全盤面、3行目は指定盤面の実行時間を `by_board/m<m>_n<n>.{pdf,png}` に保存する。点は中央値、誤差棒は最小から最大までの範囲。比較条件が不足する図は生成をスキップする。以前の図は削除しない。
 
-metrics の有無が混在する場合は `--metrics true` または `--metrics false` を指定する。基本マンカラ・カラハとも、同じ実験コード内の1ノード実行はホスト名を問わず盤面・ランク数ごとに集計する。速度向上率の基準となる1ランク実行と比較対象のホストが異なる場合もある。特定のホストに絞る場合だけ `--hostname mc003` のように指定する。複数ノードの実行にはこのホスト指定は適用されない。コミットや複数ノードの配置は区別しないため、条件を分ける場合は別の実験コードを使う。
+metrics の有無が混在する場合は `--metrics true` または `--metrics false` を指定する。マンカラ・ベーシック・カラハとも、同じ実験コード内の1ノード実行はホスト名を問わず盤面・ランク数ごとに集計する。速度向上率の基準となる1ランク実行と比較対象のホストが異なる場合もある。特定のホストに絞る場合だけ `--hostname mc003` のように指定する。複数ノードの実行にはこのホスト指定は適用されない。コミットや複数ノードの配置は区別しないため、条件を分ける場合は別の実験コードを使う。
 
 集計済み CSV から性能・通信の比較図を作る場合は `python3 src/analysis/plot_comparison.py --experiment mc003 --game kalah --m 2 --n 1` を実行する。出力先は同じ `figures/kalah/`。
 
-### 基本マンカラの終局条件を選ぶ
+### 旧基本マンカラの結果を参照する場合
 
-探索時は `--end-rule empty_own_pits_wins`、作図時は `--rule empty_own_pits_wins` を指定する。
+旧データは `basic/` に残す。旧実装では自分の store に着地した場合だけ連続着手となるため、終局条件が同じでも現行の結果とは分けて扱う。
 
 ```sh
-python3 src/analysis/plot_results.py --experiment miyabi-i-c --rule empty_own_pits_wins
-python3 src/analysis/plot_results.py --experiment miyabi-i-c --rule empty_own_pits_wins --by-board
+python3 src/analysis/plot_results.py --experiment dxlgpu --game basic --rule no_move_loses
+python3 src/analysis/plot_results.py --experiment miyabi-i-c --game basic --rule empty_own_pits_wins --by-board
 ```
 
-出力先は実験フォルダの `figures/empty_own_pits_wins/`。盤面別の図はその下の `by_board/` に保存する。`plot_comparison.py` でも同じルール指定と出力先を使う。基本マンカラでルールを省略すると従来どおり `no_move_loses` を対象とする。
+旧データの図は `no_move_loses` なら `figures/`、`empty_own_pits_wins` なら `figures/empty_own_pits_wins/` に保存する。

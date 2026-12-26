@@ -1,6 +1,6 @@
 #pragma once
 
-#include "basic_mancala_search.hpp"
+#include "mancala_basic_search.hpp"
 
 #include <array>
 

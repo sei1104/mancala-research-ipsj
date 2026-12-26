@@ -9,4 +9,4 @@
 # PJM -j
 
 # ------ Program execution ------- #
-mpiexec ./build/bin/basic_mancala_ygm 6 4 --metrics
+mpiexec ./build/bin/mancala_basic_ygm 6 4 --metrics

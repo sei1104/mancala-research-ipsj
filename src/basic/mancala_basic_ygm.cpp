@@ -1,8 +1,8 @@
 #include "../mpi_search_resources.hpp"
 #include "../mpi_search_timing.hpp"
-#include "basic_mancala_dense_key.hpp"
-#include "basic_mancala_result.hpp"
-#include "basic_mancala_wide_key.hpp"
+#include "mancala_basic_dense_key.hpp"
+#include "mancala_basic_result.hpp"
+#include "mancala_basic_wide_key.hpp"
 
 #include <array>
 #include <cstdlib>
@@ -42,8 +42,7 @@ template <typename Key>
 using VisitedMap = std::unordered_map<Key, std::monostate, KeyHash>;
 
 constexpr std::string_view usage =
-    "Usage: basic_mancala_ygm M N [--experiment NAME] "
-    "[--end-rule no_move_loses|empty_own_pits_wins] "
+    "Usage: mancala_basic_ygm M N [--experiment NAME] "
     "[--metrics] [--dump-states PREFIX]\n";
 
 struct Options {
@@ -67,7 +66,7 @@ Options parse_options(int argc, char *argv[]) {
     if (flag == "--dump-states" && !value.empty() && !value.starts_with("--")) {
       options.dump_prefix = value;
     } else {
-      options.game.end_rule = mancala::parse_end_rule(flag, value);
+      throw std::invalid_argument("Invalid option or value for " + std::string(flag));
     }
   }
   return options;
@@ -255,7 +254,7 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec,
       search_report::PhaseTimer::Scope phase(timer, times.state_generation);
       for (const auto &state : current) {
         const bool has_legal_move = successors.expand(
-            Visited::key(state), options.game.end_rule,
+            Visited::key(state),
             [&](const Key &candidate, bool extra_turn) {
               ++edges;
               extra_turn_edges += extra_turn;
@@ -423,7 +422,7 @@ void enumerate(ygm::comm &world, const Options &options, const Codec &codec,
            "Per-rank reachable states, one state per line"});
     }
     mancala::report_bfs_result(
-        options.game, "basic_mancala_ygm", resources,
+        options.game, "mancala_basic_ygm", resources,
         {states, all_edges, all_extra_turns, all_terminals, depth, elapsed},
         {!options.dump_prefix.empty(), options.metrics}, data);
   }

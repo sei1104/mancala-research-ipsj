@@ -38,11 +38,11 @@ add_compile_definitions(
     MANCALA_CXX_COMPILER_VERSION="${CMAKE_CXX_COMPILER_VERSION}"
 )
 
-add_executable(basic_mancala src/basic/basic_mancala.cpp)
-target_compile_features(basic_mancala PRIVATE cxx_std_17)
+add_executable(mancala_basic src/basic/mancala_basic.cpp)
+target_compile_features(mancala_basic PRIVATE cxx_std_17)
 
-add_executable(basic_mancala_bfs src/basic/basic_mancala_bfs.cpp)
-target_compile_features(basic_mancala_bfs PRIVATE cxx_std_17)
+add_executable(mancala_basic_bfs src/basic/mancala_basic_bfs.cpp)
+target_compile_features(mancala_basic_bfs PRIVATE cxx_std_17)
 
 add_executable(kalah src/kalah/kalah.cpp)
 target_compile_features(kalah PRIVATE cxx_std_17)
@@ -66,18 +66,18 @@ FetchContent_Declare(ygm
 )
 FetchContent_MakeAvailable(ygm)
 
-add_executable(basic_mancala_ygm src/basic/basic_mancala_ygm.cpp)
-target_compile_features(basic_mancala_ygm PRIVATE cxx_std_20)
-target_link_libraries(basic_mancala_ygm PRIVATE ygm::ygm MPI::MPI_CXX)
+add_executable(mancala_basic_ygm src/basic/mancala_basic_ygm.cpp)
+target_compile_features(mancala_basic_ygm PRIVATE cxx_std_20)
+target_link_libraries(mancala_basic_ygm PRIVATE ygm::ygm MPI::MPI_CXX)
 
 add_executable(kalah_ygm src/kalah/kalah_ygm.cpp)
 target_compile_features(kalah_ygm PRIVATE cxx_std_20)
 target_link_libraries(kalah_ygm PRIVATE ygm::ygm MPI::MPI_CXX)
 
-foreach(target IN ITEMS basic_mancala_bfs basic_mancala_ygm kalah_bfs kalah_ygm)
+foreach(target IN ITEMS mancala_basic_bfs mancala_basic_ygm kalah_bfs kalah_ygm)
     target_compile_definitions(${target} PRIVATE
         MANCALA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 endforeach()
-foreach(target IN ITEMS basic_mancala_ygm kalah_ygm)
+foreach(target IN ITEMS mancala_basic_ygm kalah_ygm)
     target_compile_definitions(${target} PRIVATE MANCALA_HAS_MPI=1)
 endforeach()

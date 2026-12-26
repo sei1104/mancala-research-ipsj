@@ -17,12 +17,9 @@ namespace mancala {
 
 using StoneCount = std::uint32_t;
 
-enum class EndRule { no_move_loses, empty_own_pits_wins };
-
 struct Options {
   std::size_t pits;
   StoneCount stones;
-  EndRule end_rule = EndRule::no_move_loses;
 };
 
 // The first half contains the mover's pits and the second half the opponent's.
@@ -166,16 +163,6 @@ inline Options parse_board(int argc, char *argv[]) {
   return Options{pits, stones};
 }
 
-inline EndRule parse_end_rule(std::string_view flag, std::string_view value) {
-  if (flag == "--end-rule" && value == "no_move_loses") {
-    return EndRule::no_move_loses;
-  }
-  if (flag == "--end-rule" && value == "empty_own_pits_wins") {
-    return EndRule::empty_own_pits_wins;
-  }
-  throw std::invalid_argument("Invalid option or value for " + std::string(flag));
-}
-
 inline std::size_t sow(std::vector<StoneCount> &cells, std::size_t selected) {
   const std::size_t cell_count = cells.size();
   const StoneCount picked = cells[selected];
@@ -210,7 +197,7 @@ class SuccessorGenerator {
         candidate_(codec_.initial(0)) {}
 
   template <typename Emit>
-  bool expand(const Key &state, EndRule end_rule, Emit emit) {
+  bool expand(const Key &state, Emit emit) {
     // Stores are part of the sowing ring. Only the pits persist in the key.
     codec_.decode(state, board_.data(), board_.data() + side_width_);
     bool has_legal_move = false;
@@ -222,10 +209,10 @@ class SuccessorGenerator {
       sown_ = board_;
       const std::size_t landing = sow(sown_, pit);
       const bool wins =
-          end_rule == EndRule::empty_own_pits_wins &&
           std::all_of(sown_.begin(), sown_.begin() + pits_,
                       [](StoneCount count) { return count == 0; });
-      const bool extra_turn = !wins && landing == pits_;
+      const bool extra_turn =
+          !wins && (landing == pits_ || landing == board_.size() - 1);
       // On handoff, put the new mover's pits first. For an immediate win,
       // leave the empty pits first so the terminal state has no legal moves.
       const bool handoff = !wins && !extra_turn;

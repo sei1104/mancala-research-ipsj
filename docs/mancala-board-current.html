@@ -259,7 +259,7 @@
 <div class="wrap">
   <header class="masthead">
     <h1>マンカラ盤面ビルダー</h1>
-    <p class="lede">基本マンカラと Kalah の局面を再現し、ポケットを選んで1手ずつ進められます。</p>
+    <p class="lede">マンカラ・ベーシックと Kalah の局面を再現し、ポケットを選んで1手ずつ進められます。</p>
   </header>
 
   <div class="card loader">
@@ -290,8 +290,7 @@
     <div class="field">
       <label for="rule">ルール</label>
       <select id="rule">
-        <option value="no_move_loses">基本マンカラ / no_move_loses</option>
-        <option value="empty_own_pits_wins">基本マンカラ / empty_own_pits_wins</option>
+        <option value="mancala_basic">マンカラ・ベーシック</option>
         <option value="kalah">Kalah</option>
       </select>
     </div>
@@ -377,7 +376,7 @@
   <footer>
     <p>局面の入力順は下段のポケット（左→右）、右のストア、上段のポケット（右→左）、左のストアです。</p>
     <p id="ruleHint"></p>
-    <p>基本マンカラの連続着手は <a href="rules.md">ルール文書</a> に従います。Kalah の破線は、手番側が飛ばす相手ストアの経路です。</p>
+    <p>マンカラ・ベーシックの連続着手は <a href="rules.md">ルール文書</a> に従います。Kalah の破線は、手番側が飛ばす相手ストアの経路です。</p>
   </footer>
 </div>
 
@@ -386,19 +385,17 @@
   "use strict";
 
   const state = {
-    n: 6, seeds: 4, rule: "no_move_loses", stoneMode: "auto", fmt: "text", pane: "play",
+    n: 6, seeds: 4, rule: "mancala_basic", stoneMode: "auto", fmt: "text", pane: "play",
     pits: [], turn: 0, extra: false, extraCount: 0, last: -1, result: null,
     moves: [], history: [], busy: false, exporting: false
   };
   const SIDE = ["下段", "上段"];
   const RULES = {
-    no_move_loses: "基本マンカラ / no_move_loses",
-    empty_own_pits_wins: "基本マンカラ / empty_own_pits_wins",
+    mancala_basic: "マンカラ・ベーシック",
     kalah: "Kalah"
   };
   const RULE_HINTS = {
-    no_move_loses: "両ストアに撒き、どちらかのストアで終わると連続着手。次の手番側に合法手がなければ、その側の負け。",
-    empty_own_pits_wins: "両ストアに撒く。撒いた直後に着手側のポケットがすべて空なら、その側の勝ち。それ以外では、どちらかのストアで終わると連続着手。",
+    mancala_basic: "両ストアに撒く。撒いた直後に着手側のポケットがすべて空なら、その側の勝ち。それ以外では、どちらかのストアで終わると連続着手。",
     kalah: "相手のストアを飛ばす。自分のストアで終わると連続着手。横取りの後に片側が空なら、残石を回収してストアの石数で勝敗を決める。"
   };
 
@@ -429,15 +426,8 @@
     return { winner: south === north ? null : Number(north > south), reason: "残石回収後の得点（下段 " + south + " / 上段 " + north + "）" };
   }
 
-  function noMoveResult(v) {
-    return sideEmpty(v, v.turn)
-      ? { winner: 1 - v.turn, reason: SIDE[v.turn] + "に合法手がありません。" }
-      : null;
-  }
-
   function loadedResult(v) {
     if (v.rule === "kalah") return settleKalah(v);
-    if (v.rule === "no_move_loses") return noMoveResult(v);
     if (sideEmpty(v, v.turn)) {
       return { winner: v.pits.every(count => count === 0) ? null : v.turn,
         reason: "指定した手番側を直前の着手側として判定しました。" };
@@ -469,13 +459,12 @@
         pits[last - 1] = pits[opposite - 1] = 0;
       }
       next.result = settleKalah(next);
-    } else if (v.rule === "empty_own_pits_wins" && sideEmpty(next, turn)) {
+    } else if (v.rule === "mancala_basic" && sideEmpty(next, turn)) {
       next.result = { winner: turn, reason: "撒いた直後に" + SIDE[turn] + "のポケットがすべて空になりました。" };
     }
     if (!next.result) {
       const keepTurn = last === ownStore || (!kalah && last === otherStore);
       next.turn = keepTurn ? turn : 1 - turn;
-      if (v.rule === "no_move_loses") next.result = noMoveResult(next);
       next.extra = keepTurn && !next.result;
     }
     return { next, path: hand <= 60 ? Array.from({ length: hand }, (_, i) => ring[i % ring.length]) : [] };

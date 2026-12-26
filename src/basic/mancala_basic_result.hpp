@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../search_report.hpp"
-#include "basic_mancala_search.hpp"
+#include "mancala_basic_search.hpp"
 
 namespace mancala {
 
@@ -19,11 +19,8 @@ inline void report_bfs_result(
     const search_report::Resources &resources, const BfsSummary &result,
     const search_report::OutputOptions &output = {},
     const search_report::ReportData &extra = {}) {
-  const bool no_move_loses = options.end_rule == EndRule::no_move_loses;
   const search_report::Board board{
-      options.pits, options.stones, "basic",
-      no_move_loses ? "no_move_loses" : "empty_own_pits_wins",
-      no_move_loses ? "nml" : "eopw"};
+      options.pits, options.stones, "mancala_basic", "mancala_basic", "mb"};
   const auto duplicate_edges = result.edges - (result.states - 1);
 
   std::cout << "state_count=" << result.states << '\n'

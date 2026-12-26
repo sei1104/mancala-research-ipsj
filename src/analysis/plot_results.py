@@ -1,6 +1,7 @@
 """Run with python3 src/analysis/plot_results.py (requires matplotlib)."""
 import argparse
 from collections import defaultdict
+from collect_results import add_game_options, select_game
 from collect_results import add_experiment_options, experiment_root, run_paths
 import json
 import re
@@ -12,8 +13,7 @@ import matplotlib.pyplot as plt
 from plot_axes import rank_axis
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--game", choices=("basic", "kalah"), default="basic")
-parser.add_argument("--rule", choices=("no_move_loses", "empty_own_pits_wins", "kalah"))
+add_game_options(parser)
 add_experiment_options(parser)
 parser.add_argument("--hostname", help="filter single-node runs by host (default: all hosts)")
 parser.add_argument("--metrics", choices=("true", "false"), help="metrics mode")
@@ -24,15 +24,8 @@ args = parser.parse_args()
 by_board = args.by_board or args.board is not None
 
 root = experiment_root(parser, args)
-out = root / "figures"
-if args.game == "kalah":
-    if args.rule not in (None, "kalah"):
-        parser.error("Basic Mancala rules require --game basic")
-    out /= "kalah"
-elif args.rule == "kalah":
-    parser.error("Use --game kalah for Kalah")
-elif args.rule == "empty_own_pits_wins":
-    out /= args.rule
+program, figure_dir = select_game(parser, args)
+out = root / "figures" / figure_dir
 
 metrics_modes = set()
 out.mkdir(parents=True, exist_ok=True)
@@ -70,7 +63,7 @@ def normalized_records():
             "git_commit": provenance["git_commit"],
         }
 
-    if by_board or args.game == "kalah":
+    if by_board or args.game != "basic":
         return
 
     # Legacy Markdown records under docs/results.
@@ -82,12 +75,13 @@ def normalized_records():
                 yield path, d
 
 
-if args.game == "kalah":
-    program, rule, title = "kalah_ygm", "kalah", "Kalah"
-else:
-    program, rule, title = "basic_mancala_ygm", args.rule or "no_move_loses", "Basic Mancala"
-    if rule == "empty_own_pits_wins":
-        title = "Basic Mancala (empty own pits wins)"
+rule = args.rule
+title = {
+    "mancala_basic": "Mancala Basic",
+    "kalah": "Kalah",
+    "no_move_loses": "Basic Mancala",
+    "empty_own_pits_wins": "Basic Mancala (empty own pits wins)",
+}[rule]
 
 for path, d in normalized_records():
     if d["dump_states"] != "false":

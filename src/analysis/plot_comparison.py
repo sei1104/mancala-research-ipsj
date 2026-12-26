@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from collect_results import add_game_options, select_game
 from collect_results import add_experiment_options, condition, experiment_root
 import statistics
 from collections import defaultdict
@@ -73,8 +74,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     add_experiment_options(parser)
     parser.add_argument("--program")
-    parser.add_argument("--game", default="basic")
-    parser.add_argument("--rule")
+    add_game_options(parser)
     parser.add_argument("--m", type=int, default=None)
     parser.add_argument("--n", type=int, default=None)
     parser.add_argument("--hostname", default=None)
@@ -82,11 +82,9 @@ def main() -> None:
     parser.add_argument("--output-prefix", default="comparison")
     args = parser.parse_args()
 
-    kalah = args.game == "kalah"
+    program, figure_dir = select_game(parser, args)
     if args.program is None:
-        args.program = "kalah_ygm" if kalah else "basic_mancala_ygm"
-    if args.rule is None:
-        args.rule = "kalah" if kalah else "no_move_loses"
+        args.program = program
 
     root = experiment_root(parser, args)
     table = root / "derived" / "runs.csv"
@@ -126,11 +124,7 @@ def main() -> None:
     colors = ["#0072B2", "#D55E00", "#008466", "#87489b", "#CC79A7", "#b58900"]
     markers = ["o", "s", "^", "D", "v", "P"]
     node_counts = sorted({nodes for nodes, _ in series})
-    out_dir = root / "figures"
-    if kalah:
-        out_dir /= "kalah"
-    if args.rule == "empty_own_pits_wins":
-        out_dir /= args.rule
+    out_dir = root / "figures" / figure_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Performance figure: elapsed time and speedup.
@@ -171,7 +165,8 @@ def main() -> None:
     for ax in (ax_time, ax_speed):
         rank_axis(ax, [rank for _, rank in series])
         ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(frameon=False, fontsize=8)
+        if ax.get_legend_handles_labels()[0]:
+            ax.legend(frameon=False, fontsize=8)
     for ext in ("pdf", "png"):
         fig.savefig(out_dir / f"{args.output_prefix}_performance.{ext}", dpi=200)
     plt.close(fig)
