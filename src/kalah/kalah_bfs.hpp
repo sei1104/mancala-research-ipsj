@@ -17,19 +17,29 @@ using StateSet = std::unordered_set<typename Codec::Key, typename Codec::Hash>;
 struct BfsOptions {
   Setup setup;
   std::string dump_prefix;
+  bool metrics = false;
 };
 
-inline BfsOptions parse_bfs_options(int argc, char *argv[]) {
-  if (argc != 5) {
-    return {parse_setup(argc, argv), {}};
+inline BfsOptions parse_bfs_options(int argc, char *argv[],
+                                    bool allow_metrics = false) {
+  BfsOptions options{parse_setup(argc < 3 ? argc : 3, argv), {}};
+  for (int i = 3; i < argc; ++i) {
+    const std::string_view flag = argv[i];
+    if (allow_metrics && flag == "--metrics") {
+      options.metrics = true;
+    } else if (flag == "--dump-states" && options.dump_prefix.empty() &&
+               i + 1 < argc) {
+      const std::string_view prefix = argv[++i];
+      if (prefix.empty() || prefix.substr(0, 2) == "--") {
+        throw std::invalid_argument("Expected --dump-states PREFIX");
+      }
+      options.dump_prefix = prefix;
+    } else {
+      throw std::invalid_argument("Invalid option or missing value: " +
+                                  std::string(flag));
+    }
   }
-  const Setup setup = parse_setup(3, argv);
-  const std::string_view prefix = argv[4];
-  if (std::string_view(argv[3]) != "--dump-states" || prefix.empty() ||
-      prefix.substr(0, 2) == "--") {
-    throw std::invalid_argument("Expected --dump-states PREFIX");
-  }
-  return {setup, std::string(prefix)};
+  return options;
 }
 
 struct BfsCounts {
@@ -144,7 +154,7 @@ inline void report_bfs_result(
     data.timing_clock = "std::chrono::steady_clock";
   }
   search_report::save({setup.pits, setup.stones, "kalah", "kalah", {}}, program,
-                      resources, fields, {!options.dump_prefix.empty()}, data);
+                      resources, fields, {!options.dump_prefix.empty(), options.metrics}, data);
 }
 
 template <typename Codec, typename ForEach>

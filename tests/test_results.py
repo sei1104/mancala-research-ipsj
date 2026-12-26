@@ -22,13 +22,12 @@ def check(root, game, rule):
         cmd = [BIN / (name + "_bfs"), *args]
         if ranks:
             cmd = ["mpirun", "-n", str(ranks), BIN / (name + "_ygm"), *args]
-            if rule:
-                cmd.append("--metrics")
+            cmd.append("--metrics")
         if ranks or not rule:
             cmd.extend(["--dump-states", prefix])
         before = set(folder.glob("*"))
-        subprocess.run(cmd, env=dict(os.environ, MANCALA_RESULTS_DIR=str(root)),
-                       check=True, timeout=60)
+        proc = subprocess.run(cmd, env=dict(os.environ, MANCALA_RESULTS_DIR=str(root)),
+                              check=True, timeout=60, stderr=subprocess.PIPE, text=True)
         path, = set(folder.glob("*")) - before
         assert path.suffix == ".json"
         run = json.loads(path.read_text())
@@ -41,6 +40,15 @@ def check(root, game, rule):
             assert len(lines) == len(set(lines)) == result["state_count"]
             states.append(set(lines))
         if ranks:
+            assert run["output"]["metrics"] is True
+            lines = proc.stderr.splitlines()
+            assert [line for line in lines if line.startswith("depth=")] == [
+                f"depth={layer['depth']} frontier={layer['frontier']}"
+                for layer in run["layers"]]
+            for rank in run["ranks"]:
+                prefix_text = f"rank={rank['rank']} expanded={rank['expanded_states']} "
+                assert any(line.startswith(prefix_text) and "layer_sync_seconds=" in line
+                           for line in lines)
             assert len(run["ranks"]) == ranks and run["layers"]
             assert sum(r["expanded_states"] for r in run["ranks"]) == result["state_count"]
             assert sum(run["communication"]["candidates_" + k] for k in

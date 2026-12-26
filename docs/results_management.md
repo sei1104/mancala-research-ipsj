@@ -28,6 +28,8 @@ docs/results/
 | `output` | `dump_states`, `metrics` |
 | `measurement` | `elapsed_scope`（計測区間の説明）、`timing_clock`（計測時計） |
 
+`mpirun -n 2 build/bin/kalah_ygm 2 1 --metrics` のように指定すると、基本マンカラの YGM 版と同様に、ランク0が各層の深さと幅を、各ランクが展開数・宛先別候補数・同期時間を標準エラーに出力する。`--dump-states PREFIX` と併用できる。省略時も JSON の探索統計は保存される。
+
 ### provenance
 
 | キー | 内容 |

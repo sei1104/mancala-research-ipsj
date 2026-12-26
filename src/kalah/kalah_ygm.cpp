@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,7 +20,8 @@
 
 namespace {
 
-constexpr std::string_view usage = "Usage: kalah_ygm M N [--dump-states PREFIX]\n";
+constexpr std::string_view usage =
+    "Usage: kalah_ygm M N [--metrics] [--dump-states PREFIX]\n";
 
 template <typename Codec> class SparseVisited {
 public:
@@ -159,6 +161,9 @@ void enumerate(ygm::comm &world, const kalah::BfsOptions &options,
   current.swap(visited.next);
 
   for (;;) {
+    if (options.metrics && world.rank0()) {
+      std::clog << "depth=" << depth << " frontier=" << width << '\n';
+    }
     const std::uint64_t layer_frontier = width;
     const double layer_started = MPI_Wtime();
     std::uint64_t layer_same_rank = 0;
@@ -237,6 +242,15 @@ void enumerate(ygm::comm &world, const kalah::BfsOptions &options,
                        [&](auto visit) { visited.for_each(visit); });
     times.io = MPI_Wtime() - dump_started;
     world.cf_barrier();
+  }
+  if (options.metrics) {
+    std::ostringstream metrics;
+    metrics << "rank=" << rank << " expanded=" << visited.count()
+            << " candidates_same_rank=" << same_rank
+            << " candidates_same_node=" << same_node
+            << " candidates_other_node=" << other_node
+            << " layer_sync_seconds=" << layer_sync_seconds << '\n';
+    std::clog << metrics.str();
   }
   const auto resources = search_report::mpi_resources(world);
 
@@ -341,7 +355,7 @@ int main(int argc, char *argv[]) {
   }
 
   try {
-    const auto options = kalah::parse_bfs_options(argc, argv);
+    const auto options = kalah::parse_bfs_options(argc, argv, /*allow_metrics=*/true);
     const auto table_size = kalah::DenseStateCodec::table_size(options.setup);
     if (table_size != 0) {
       world.cerr0("[setup] visited=dense visited_bytes=", table_size, "\n");
