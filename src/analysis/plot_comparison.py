@@ -20,7 +20,7 @@ from collections import defaultdict
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from plot_axes import rank_axis
+from plot_axes import save_variants, rank_axis
 
 
 def number(row: dict[str, str], key: str) -> float | None:
@@ -167,8 +167,7 @@ def main() -> None:
         ax.spines[["top", "right"]].set_visible(False)
         if ax.get_legend_handles_labels()[0]:
             ax.legend(frameon=False, fontsize=8)
-    for ext in ("pdf", "png"):
-        fig.savefig(out_dir / f"{args.output_prefix}_performance.{ext}", dpi=200)
+    save_variants(fig, out_dir / f"{args.output_prefix}_performance", 200)
     plt.close(fig)
 
     # Communication figure: destination breakdown and YGM Isend bytes.
@@ -188,7 +187,7 @@ def main() -> None:
     ax_candidates.bar(positions, other_node, bottom=bottom_node,
                       label="other node", color=colors[2])
     ax_candidates.set_xticks(positions, labels)
-    ax_candidates.set_ylabel("Candidate destinations (median)")
+    ax_candidates.set_ylabel("Candidate destinations")
     ax_candidates.set_title("Candidate destination class", fontsize=10)
     ax_candidates.legend(frameon=False, fontsize=8)
 
@@ -199,7 +198,7 @@ def main() -> None:
     ax_bytes.errorbar(positions, medians, yerr=[low, high], capsize=2.5,
                       color=colors[3], marker="o", linewidth=1.6)
     ax_bytes.set_xticks(positions, labels)
-    ax_bytes.set_ylabel("YGM MPI Isend bytes (median)")
+    ax_bytes.set_ylabel("YGM MPI Isend bytes")
     ax_bytes.set_title("Communication volume per run", fontsize=10)
     ax_bytes.set_yscale("log")
     if any(value == 0 for value in medians):
@@ -207,12 +206,10 @@ def main() -> None:
     for ax in (ax_candidates, ax_bytes):
         ax.spines[["top", "right"]].set_visible(False)
         ax.grid(axis="y", alpha=0.25)
-    for ext in ("pdf", "png"):
-        fig.savefig(out_dir / f"{args.output_prefix}_communication.{ext}",
-                    dpi=200)
+    save_variants(fig, out_dir / f"{args.output_prefix}_communication", 200)
     plt.close(fig)
-    print(f"Wrote {out_dir}/{args.output_prefix}_performance.pdf/.png")
-    print(f"Wrote {out_dir}/{args.output_prefix}_communication.pdf/.png")
+    print(f"Wrote {out_dir}/{args.output_prefix}_performance.png/.svg")
+    print(f"Wrote {out_dir}/{args.output_prefix}_communication.png/.svg")
 
 
 if __name__ == "__main__":

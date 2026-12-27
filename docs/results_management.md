@@ -164,6 +164,7 @@ YGM 版が BFS 層ごとに1要素出力する。`--metrics` の有無にかか�
 外部保存した成果物の一覧。各要素は `type`, `path`, `description`。局面一覧（`--dump-states`）はディスクを消費するため、`docs/results/` に置かず外部ストレージへ保存し、ここにパスと条件を記録する想定。現時点では出力パターンのみを記録する。
 
 ## 6. 集計と作図
+全図を PNG と SVG の2形式で保存する。以下では図のファイル名を PNG で代表して示す。
 
 ```sh
 python3 src/analysis/collect_results.py --experiment trial01
@@ -193,11 +194,13 @@ python3 src/analysis/plot_results.py --experiment trial01 --by-board
 python3 src/analysis/plot_results.py --experiment trial01 --board 2 1
 ```
 
-出力先は `docs/results/<実験コード>/figures/mancala_basic/by_board/m<m>_n<n>.{pdf,png}`。横軸は MPI ランク数、縦軸は探索の実行時間（秒）。点は中央値、誤差棒は最小値から最大値までの範囲を表す。
+出力先は `docs/results/<実験コード>/figures/mancala_basic/by_board/m<m>_n<n>.{png,svg}`。横軸は MPI ランク数、縦軸は探索の実行時間（秒、常用対数目盛り）。点は中央値、誤差棒は最小値から最大値までの範囲を表す。
 
 対象は選択した実験で1ノードで完走した `mancala_basic_ygm` の JSON 記録（局面一覧出力なし）。同じ盤面・並列数の記録はコミットをまたいで集計する。
 
-盤面指定なしの `python3 src/analysis/plot_results.py --experiment trial01` は、測定済みの盤面とランク数から到達局面数、メモリ使用量、速度向上率、ノード数別の実行時間を作図する。比較条件が不足する図は省略する。
+各作図スクリプトは通常の出力に加え、縦軸を対数にした `_log` 版を同じ形式で保存する。元の図がすでに対数なら同じ内容を保存する。速度向上率の単独図と MPI 関数別の対数版は底2、その他は原則として底10を使う。対数軸には正の値だけを表示する。MPI 関数別の `_percent_log.png` は関数ごとの構成比を横並びの棒で示す。棒の上端を縦軸の百分率で読む。
+
+盤面指定なしの `python3 src/analysis/plot_results.py --experiment trial01` は、測定済みの盤面とランク数から到達局面数、速度向上率、ノード数別の実行時間を作図する。比較条件が不足する図は省略する。
 
 ### カラハの作図
 
@@ -207,14 +210,16 @@ python3 src/analysis/plot_results.py --experiment mc003 --game kalah --by-board
 python3 src/analysis/plot_results.py --experiment mc003 --game kalah --board 2 1
 ```
 
-出力先は `docs/results/<実験コード>/figures/kalah/`。完走した `kalah_ygm` の JSON のうち、局面一覧を出力していない実行を使う。1行目で以下の図を PDF と PNG に保存する。
+出力先は `docs/results/<実験コード>/figures/kalah/`。完走した `kalah_ygm` の JSON のうち、局面一覧を出力していない実行を使う。1行目で以下の図を保存する。
 
-- `states` は初期石数別の到達局面数。
-- `memory` は1ノードでのランク別ピーク RSS の最大値（GB）の中央値。
+- `states.png` と `states.svg` は横軸を片側の pit 数 m、縦軸を各 pit の初期石数 n とする到達局面数のヒートマップ。セルに実数を表示し、色の濃さは最大値に対する比の5乗根で調整する。未測定は灰色の「—」。PDF と対数版は出力しない。
+
+速度向上率は単一・複数ノードとも図のタイトルにゲーム名を表示し、縦軸が線形の `speedup` と底2の対数の `speedup_log` を PNG・SVG で保存する。旧稿の差分パネルは両方とも線形のままとする。
+
 - `speedup` は同一盤面の1ノード1ランクの探索時間中央値を各ランク数の中央値で割った値。1ランクとそれ以外の測定がある盤面を使う。
 - `nodes` は同一盤面で複数のノード数を測定した場合の実行時間。1点が1実行を表す。
 
-2行目は1ノードの全盤面、3行目は指定盤面の実行時間を `by_board/m<m>_n<n>.{pdf,png}` に保存する。点は中央値、誤差棒は最小から最大までの範囲。比較条件が不足する図は生成をスキップする。以前の図は削除しない。
+2行目は1ノードの全盤面、3行目は指定盤面の実行時間を `by_board/m<m>_n<n>.{png,svg}` に保存する。点は中央値、誤差棒は最小から最大までの範囲。比較条件が不足する図は生成をスキップする。以前の図は削除しない。
 
 metrics の有無が混在する場合は `--metrics true` または `--metrics false` を指定する。マンカラ・ベーシック・カラハとも、同じ実験コード内の1ノード実行はホスト名を問わず盤面・ランク数ごとに集計する。速度向上率の基準となる1ランク実行と比較対象のホストが異なる場合もある。特定のホストに絞る場合だけ `--hostname mc003` のように指定する。複数ノードの実行にはこのホスト指定は適用されない。コミットや複数ノードの配置は区別しないため、条件を分ける場合は別の実験コードを使う。
 
@@ -230,3 +235,54 @@ python3 src/analysis/plot_results.py --experiment miyabi-i-c --game basic --rule
 ```
 
 旧データの図は `no_move_loses` なら `figures/`、`empty_own_pits_wins` なら `figures/empty_own_pits_wins/` に保存する。
+
+### 複数ノードの比較図
+
+`plot_results.py` は選択した実験・ゲーム・ルールの中で、2ノード以上で完走した記録がある盤面だけに比較図を追加する。`--by-board` でも生成し、`--board M N` では指定盤面に限定する。旧形式の dxlgpu の例は以下のとおり。
+
+```sh
+python3 src/analysis/plot_results.py --experiment dxlgpu --game basic
+```
+
+各ゲームの図の保存先に `multi_node/m<M>_n<N>/` を作り、PNG・SVG を保存する。
+
+- `elapsed` は総 MPI ランク数（底2の対数軸）と探索時間（対数軸）。系列はノード数ごとに分ける。
+- `speedup` は同じ盤面の1ノード1ランクの探索時間中央値を各条件の中央値で割る。基準がない場合は省略する。
+- `same_ranks` は同じ総ランク数で複数のノード数を測った場合の実行時間の棒グラフ。共通のランク数がなければ省略する。
+
+点・棒は中央値、誤差棒は最小から最大まで。速度向上率の範囲は基準中央値を固定して求める。反復があれば各実測値も表示する。ホスト名・コミット・ノード内のランク配置は区別しない。旧記録ではビルド条件などが不明なため、性能差の原因を判断する前に元の実行条件を確認する。
+
+### Linaro MAP の MPI 関数別統計
+
+`docs/results/<実験コード>/<ゲーム>/<m>-<n>/maps/` 直下の `.map` をゲーム・盤面ごとにまとめて読み込む。各フォルダではノード数と MPI アプリケーションの引数をそろえる。MPI ランク数と反復回数は変えてよい。
+
+```bash
+python3 src/analysis/plot_mpi_calls.py --experiment miyabi-c-profile
+python3 src/analysis/plot_mpi_calls.py --experiment miyabi-c-profile --game mancala_basic --board 4 3
+```
+
+1行目は全ゲーム・全盤面、2行目は指定した盤面だけを処理する。図はゲーム別のフォルダ直下に、集計表はその中の `csv/` に保存する。例えば `mancala_basic/4-4/maps/` から `figures/mancala_basic/basic-4-4_*.png` と `figures/mancala_basic/csv/basic-4-4_calls.csv` を生成する。個別指定の `FILE... --out DIR` では接頭辞を付けない。
+
+各指標は実行ごとに計算し、同じランク数の反復の中央値を表示する。
+
+- `max_rank_ms.png` は横軸をMPIランク数、縦軸を累積時間（ms）とし、ランク平均（緑の丸）と最大（青のひし形）の反復中央値の間を塗りつぶす。右端に最大ランク数での両値を表示する。縦軸の範囲は関数ごとに異なる。どのランクが最大か、待ち時間が原因かは判別できない。
+- `us_per_call.png`（線形）と `us_per_call_log.png`（底2の対数）は、関数ごとに1回あたりの平均処理時間（µs）を表示する。各実行の全ランク累積時間を総呼び出し回数で割り、反復の中央値を点、最小値と最大値を誤差棒で示す。呼び出し0回は集計から除く。対数版では0の中央値と0に達する下側の誤差棒は表示しない。
+
+- `calls_per_rank.png` と `calls_per_rank_log.png` はランクあたりの平均呼び出し回数の折れ線図。点は反復の中央値、誤差棒は最小値から最大値を示す。縦軸はそれぞれ線形と底2の対数。正の中央値がない場合は対数版を省略する。
+
+既定では MPI_Barrier、MPI_Allreduce、MPI_Isend、MPI_Issend、MPI_Irecv、MPI_Reduce を対象とする。`--functions` を指定すると上記の図を指定関数に絞る。
+
+### Compute と MPI の内訳
+
+実験指定での作図時に、盤面直下の JSON と `maps/` の MAP を使い、ゲーム別の図の保存先に次の2種類を出力する。
+
+- `basic-4-4_breakdown_percent.png` はランク数別の100%積み上げ棒グラフ。MAP と同じノード数の対象 JSON を集計し、MAP がないランク数も含める。横軸の n は測定回数。
+- `4-4-breakdown/basic-4-4_breakdown_16p.png` などはランク別の詳細図。
+
+日本語フォントは Noto Sans CJK JP を使用する。個別の MAP ファイル指定では生成しない。
+
+同じゲーム・盤面・ノード数・ランク数の完走記録で、metrics 有効、局面出力なしの JSON を使う。詳細図では MAP 名に PBS ジョブ ID がある場合はそのジョブに絞る。JSON と MAP の件数が一致し、全 MAP に6関数の記録がある条件で集計する。反復ごとの一対一対応は仮定しない。
+
+- Compute は局面生成、符号化、重複判定、初期化、その他の各時間の中央値を合計し、初期化とその他はまとめて表示する。
+- MPI は通信と同期の合計時間の中央値。棒の長さは共通の時間尺度で、左の割合の分母は Compute と MPI の合計（I/O を除く）。
+- 凡例の割合は各棒を100%とする。MPI は Isend、Allreduce、Barrier、Irecv、Issend、Reduce のランク平均累積時間の中央値を6関数の合計で正規化する。これは表示用の推定配分であり、アプリ側の通信・同期待ちを各関数で直接測った結果ではない。`--functions` にかかわらずこの図は6関数固定。各棒は左から値の大きい順に1から番号を付け、右側に番号・項目名・割合を縦に並べる。

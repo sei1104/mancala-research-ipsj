@@ -34,17 +34,30 @@ def test_kalah_plots():
         other.mkdir(parents=True)
         (other / "ignored.json").write_text("{}")
         plot()
-        assert {p.stem for p in out.glob("*.png")} == {"states", "memory"}
+        assert {p.stem for p in out.glob("*.png")} == {"states"}
+        assert (out / "states.svg").is_file()
+        assert not (out / "states.pdf").exists()
+        assert not list(out.glob("states_log.*"))
+        assert not (out / "multi_node").exists()
         record(1, 1, host="c")
         plot("--hostname", "a")
         assert not (out / "speedup.png").exists()
+        record(2, 4)
+        plot("--metrics", "true", "--board", "2", "1")
+        multi = out / "multi_node/m2_n1"
+        assert {p.stem for p in multi.glob("*.png")} == {"elapsed", "elapsed_log", "speedup", "speedup_log"}
         record(2, 2)
         record(1, 4, False)
         plot("--metrics", "true")
         plot("--by-board", "--metrics", "true")
-        for name in ("states", "memory", "speedup", "nodes", "by_board/m2_n1"):
-            for ext in ("pdf", "png"):
+        for name in ("speedup", "speedup_log", "nodes", "nodes_log", "by_board/m2_n1", "by_board/m2_n1_log"):
+            for ext in ("png", "svg"):
                 assert (out / f"{name}.{ext}").stat().st_size > 0
+        for ext in ("png", "svg"):
+            assert (multi / f"same_ranks_log.{ext}").stat().st_size > 0
+            assert (multi / f"same_ranks.{ext}").stat().st_size > 0
+        assert not list(out.rglob("*.pdf"))
+        assert not list(out.glob("memory*"))
         assert not (root / "trial/figures/states.png").exists()
 
 
