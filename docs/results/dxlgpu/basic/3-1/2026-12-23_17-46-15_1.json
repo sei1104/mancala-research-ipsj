@@ -1,0 +1,113 @@
+{
+  "schema_version": 2,
+  "status": "completed",
+  "started_at": "2026-12-23T17:46:15+09:00",
+  "ended_at": "2026-12-23T17:46:15+09:00",
+  "program": "basic_mancala_ygm",
+  "board": {
+    "pits": 3,
+    "stones": 1,
+    "game": "basic",
+    "rule": "no_move_loses",
+    "rule_suffix": "nml"
+  },
+  "provenance": {
+    "git_commit": "5c9cc7d772f9f8404be546d8fe700e00a273cc7f",
+    "git_dirty": true,
+    "build_type": "Release",
+    "compiler_id": "GNU",
+    "compiler_version": "16.2.0"
+  },
+  "environment": {
+    "node_count": 1,
+    "rank_count": 12,
+    "ranks_per_node": [12],
+    "node_hostnames": ["dxlgpu01"],
+    "rank_hostnames": ["dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01", "dxlgpu01"],
+    "os_system": "Linux",
+    "os_release": "4.18.0-372.32.1.el8_6.x86_64",
+    "os_machine": "x86_64",
+    "cpu_model": "Intel(R) Xeon(R) Gold 6434",
+    "mpi_version": "Open MPI v5.0.10, package: Open MPI j026250@dxlgpu01.dxplactlab.com Distribution, ident: 5.0.10, repo rev: v5.0.10, Feb 23, 2026",
+    "ygm_version": "v0.9"
+  },
+  "launch": {
+    "command": "/mnt/lun_gpu1/j026250/projects/mancala-ipsj/build/bin/basic_mancala_ygm 3 1 --metrics",
+    "scheduler": null,
+    "job_id": null,
+    "threads_per_rank": "1",
+    "cpu_binding": null
+  },
+  "output": {
+    "dump_states": false,
+    "metrics": true
+  },
+  "measurement": {
+    "elapsed_scope": "YGM search from the post-setup barrier before the initial state through the end of BFS, maximum over ranks; setup and state output excluded",
+    "timing_clock": "MPI_Wtime"
+  },
+  "result": {
+    "state_count": 179,
+    "edges": 259,
+    "duplicate_edges": 81,
+    "extra_turn_edges": 76,
+    "terminal_states": 18,
+    "bfs_depth": 11,
+    "elapsed_seconds": 0.0067261690000000006
+  },
+  "memory": {
+    "max_rank_peak_rss_bytes": 34439168,
+    "sum_rank_peak_rss_bytes": 360927232
+  },
+  "load_imbalance": {"min_expanded_states": 0, "max_expanded_states": 29, "mean_expanded_states": 14.916666666666666, "imbalance_ratio": 1.9441340782122907},
+  "execution_time_breakdown": {"initialization_seconds": 0.0001428692500000002, "state_generation_seconds": 5.8533333333318201e-06, "encoding_seconds": 7.03500000002096e-07, "duplicate_detection_seconds": 1.4440833333353535e-06, "communication_seconds": 3.2834166666666536e-05, "synchronization_seconds": 0.0066734617499999982, "other_seconds": 7.5792499999997589e-06, "io_seconds": 0},
+  "communication_overhead": {"overhead_percent": 99.768216990710371},
+  "communication": {
+    "candidates_same_rank": 46,
+    "candidates_same_node": 213,
+    "candidates_other_node": 0,
+    "discovery_messages_same_node": 213,
+    "discovery_messages_other_node": 0,
+    "ygm_async_count": 260,
+    "ygm_rpc_count": 260,
+    "ygm_route_count": 0,
+    "ygm_isend_count": 172,
+    "ygm_isend_bytes": 4940,
+    "ygm_irecv_count": 172,
+    "ygm_irecv_bytes": 4940,
+    "ygm_iallreduce_count": 432,
+    "layer_sync_seconds_max": 0.0064436719999999975,
+    "waitsome_isend_irecv_seconds_max": 0.0002517729999999968,
+    "waitsome_iallreduce_seconds_max": 0.0065870240000000056
+  },
+  "ranks": [
+    {"rank": 0, "node_id": 0, "local_rank": 0, "hostname": "dxlgpu01", "expanded_states": 18, "peak_rss_bytes": 32276480, "execution_time_breakdown": {"initialization_seconds": 0.00014439099999999719, "state_generation_seconds": 3.1320000000063797e-06, "encoding_seconds": 0, "duplicate_detection_seconds": 2.2450000000118209e-06, "communication_seconds": 1.0799999999866472e-07, "synchronization_seconds": 0.0066567269999999769, "other_seconds": 5.6379000000005702e-05, "io_seconds": 0}, "elapsed_seconds": 0.0067185909999999995, "layer_sync_seconds": 0.0063895029999999978, "candidates_same_rank": 0, "candidates_same_node": 0, "candidates_other_node": 0, "discovery_messages_same_node": 0, "discovery_messages_other_node": 0, "ygm_async_count": 0, "ygm_rpc_count": 29, "ygm_route_count": 0, "ygm_isend_count": 0, "ygm_isend_bytes": 0, "ygm_irecv_count": 19, "ygm_irecv_bytes": 551, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0049363239999999815},
+    {"rank": 1, "node_id": 0, "local_rank": 1, "hostname": "dxlgpu01", "expanded_states": 20, "peak_rss_bytes": 32198656, "execution_time_breakdown": {"initialization_seconds": 0.00014285900000000212, "state_generation_seconds": 7.6789999999896108e-06, "encoding_seconds": 5.8800000001316133e-07, "duplicate_detection_seconds": 1.4639999999961628e-06, "communication_seconds": 3.0643000000003806e-05, "synchronization_seconds": 0.0066747610000000047, "other_seconds": 3.4979999999941447e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067186330000000016, "layer_sync_seconds": 0.0064068019999999962, "candidates_same_rank": 0, "candidates_same_node": 20, "candidates_other_node": 0, "discovery_messages_same_node": 20, "discovery_messages_other_node": 0, "ygm_async_count": 20, "ygm_rpc_count": 31, "ygm_route_count": 0, "ygm_isend_count": 14, "ygm_isend_bytes": 380, "ygm_irecv_count": 18, "ygm_irecv_bytes": 589, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0049697519999999697},
+    {"rank": 2, "node_id": 0, "local_rank": 2, "hostname": "dxlgpu01", "expanded_states": 19, "peak_rss_bytes": 32153600, "execution_time_breakdown": {"initialization_seconds": 0.00014475900000000125, "state_generation_seconds": 5.9129999999789351e-06, "encoding_seconds": 5.5500000001318384e-07, "duplicate_detection_seconds": 1.9170000000075238e-06, "communication_seconds": 3.844399999999859e-05, "synchronization_seconds": 0.006669089999999999, "other_seconds": 2.6540000000012387e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067185729999999985, "layer_sync_seconds": 0.0063992479999999963, "candidates_same_rank": 3, "candidates_same_node": 16, "candidates_other_node": 0, "discovery_messages_same_node": 16, "discovery_messages_other_node": 0, "ygm_async_count": 19, "ygm_rpc_count": 29, "ygm_route_count": 0, "ygm_isend_count": 16, "ygm_isend_bytes": 361, "ygm_irecv_count": 20, "ygm_irecv_bytes": 551, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0054920639999999771},
+    {"rank": 3, "node_id": 0, "local_rank": 3, "hostname": "dxlgpu01", "expanded_states": 17, "peak_rss_bytes": 32448512, "execution_time_breakdown": {"initialization_seconds": 0.00014211700000000063, "state_generation_seconds": 8.0070000000147246e-06, "encoding_seconds": 8.6799999997680399e-07, "duplicate_detection_seconds": 1.9220000000014226e-06, "communication_seconds": 4.0381000000002526e-05, "synchronization_seconds": 0.0066643399999999943, "other_seconds": 2.8710000000119196e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067183890000000017, "layer_sync_seconds": 0.0063946849999999972, "candidates_same_rank": 5, "candidates_same_node": 26, "candidates_other_node": 0, "discovery_messages_same_node": 26, "discovery_messages_other_node": 0, "ygm_async_count": 31, "ygm_rpc_count": 19, "ygm_route_count": 0, "ygm_isend_count": 19, "ygm_isend_bytes": 589, "ygm_irecv_count": 16, "ygm_irecv_bytes": 361, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0049608880000000001},
+    {"rank": 4, "node_id": 0, "local_rank": 4, "hostname": "dxlgpu01", "expanded_states": 19, "peak_rss_bytes": 30236672, "execution_time_breakdown": {"initialization_seconds": 0.00014838299999999846, "state_generation_seconds": 5.9269999999993217e-06, "encoding_seconds": 7.9499999999788074e-07, "duplicate_detection_seconds": 1.7170000000052421e-06, "communication_seconds": 3.6845000000011036e-05, "synchronization_seconds": 0.0066781360000000047, "other_seconds": 2.6879999999833426e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067261080000000015, "layer_sync_seconds": 0.006400738999999999, "candidates_same_rank": 8, "candidates_same_node": 21, "candidates_other_node": 0, "discovery_messages_same_node": 21, "discovery_messages_other_node": 0, "ygm_async_count": 29, "ygm_rpc_count": 27, "ygm_route_count": 0, "ygm_isend_count": 17, "ygm_isend_bytes": 551, "ygm_irecv_count": 15, "ygm_irecv_bytes": 513, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0050127239999999927},
+    {"rank": 5, "node_id": 0, "local_rank": 5, "hostname": "dxlgpu01", "expanded_states": 5, "peak_rss_bytes": 26112000, "execution_time_breakdown": {"initialization_seconds": 0.00013650500000000204, "state_generation_seconds": 6.4379999999940318e-06, "encoding_seconds": 3.5900000000185783e-07, "duplicate_detection_seconds": 9.0500000000243164e-07, "communication_seconds": 2.8773000000002769e-05, "synchronization_seconds": 0.0066860759999999957, "other_seconds": 2.9880000000023776e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067255389999999991, "layer_sync_seconds": 0.0064084630000000101, "candidates_same_rank": 1, "candidates_same_node": 7, "candidates_other_node": 0, "discovery_messages_same_node": 7, "discovery_messages_other_node": 0, "ygm_async_count": 8, "ygm_rpc_count": 6, "ygm_route_count": 0, "ygm_isend_count": 7, "ygm_isend_bytes": 152, "ygm_irecv_count": 5, "ygm_irecv_bytes": 114, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0059323299999999857},
+    {"rank": 6, "node_id": 0, "local_rank": 6, "hostname": "dxlgpu01", "expanded_states": 29, "peak_rss_bytes": 34439168, "execution_time_breakdown": {"initialization_seconds": 0.00015140900000000165, "state_generation_seconds": 7.688999999998225e-06, "encoding_seconds": 1.1060000000007175e-06, "duplicate_detection_seconds": 2.1399999999942299e-06, "communication_seconds": 5.4520999999998349e-05, "synchronization_seconds": 0.0066581130000000072, "other_seconds": 2.6000000000019063e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067261690000000006, "layer_sync_seconds": 0.0063814069999999952, "candidates_same_rank": 15, "candidates_same_node": 25, "candidates_other_node": 0, "discovery_messages_same_node": 25, "discovery_messages_other_node": 0, "ygm_async_count": 40, "ygm_rpc_count": 45, "ygm_route_count": 0, "ygm_isend_count": 26, "ygm_isend_bytes": 760, "ygm_irecv_count": 24, "ygm_irecv_bytes": 855, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0.0002517729999999968, "waitsome_iallreduce_seconds": 0.0040017910000000011},
+    {"rank": 7, "node_id": 0, "local_rank": 7, "hostname": "dxlgpu01", "expanded_states": 25, "peak_rss_bytes": 32161792, "execution_time_breakdown": {"initialization_seconds": 0.00013282900000000097, "state_generation_seconds": 1.1339000000009508e-05, "encoding_seconds": 1.8870000000163756e-06, "duplicate_detection_seconds": 2.2499999999987808e-06, "communication_seconds": 5.2004999999986923e-05, "synchronization_seconds": 0.006653327000000004, "other_seconds": 5.0909999999848576e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067258990000000005, "layer_sync_seconds": 0.0063770310000000018, "candidates_same_rank": 7, "candidates_same_node": 43, "candidates_other_node": 0, "discovery_messages_same_node": 43, "discovery_messages_other_node": 0, "ygm_async_count": 50, "ygm_rpc_count": 37, "ygm_route_count": 0, "ygm_isend_count": 33, "ygm_isend_bytes": 950, "ygm_irecv_count": 25, "ygm_irecv_bytes": 703, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0044581129999999893},
+    {"rank": 8, "node_id": 0, "local_rank": 8, "hostname": "dxlgpu01", "expanded_states": 17, "peak_rss_bytes": 32358400, "execution_time_breakdown": {"initialization_seconds": 0.00014735999999999916, "state_generation_seconds": 7.6079999999922876e-06, "encoding_seconds": 1.5140000000080089e-06, "duplicate_detection_seconds": 1.7529999999967016e-06, "communication_seconds": 5.6164999999993442e-05, "synchronization_seconds": 0.006651456, "other_seconds": 3.0950000000119771e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067215910000000025, "layer_sync_seconds": 0.0063881920000000009, "candidates_same_rank": 4, "candidates_same_node": 44, "candidates_other_node": 0, "discovery_messages_same_node": 44, "discovery_messages_other_node": 0, "ygm_async_count": 49, "ygm_rpc_count": 26, "ygm_route_count": 0, "ygm_isend_count": 28, "ygm_isend_bytes": 931, "ygm_irecv_count": 20, "ygm_irecv_bytes": 494, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.005000000999999997},
+    {"rank": 9, "node_id": 0, "local_rank": 9, "hostname": "dxlgpu01", "expanded_states": 9, "peak_rss_bytes": 32354304, "execution_time_breakdown": {"initialization_seconds": 0.00013721599999999903, "state_generation_seconds": 4.1300000000014936e-06, "encoding_seconds": 5.0099999999650424e-07, "duplicate_detection_seconds": 8.7600000001075706e-07, "communication_seconds": 4.4729000000000296e-05, "synchronization_seconds": 0.0066670079999999899, "other_seconds": 4.1100000000016124e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067213540000000006, "layer_sync_seconds": 0.0063932350000000006, "candidates_same_rank": 3, "candidates_same_node": 9, "candidates_other_node": 0, "discovery_messages_same_node": 9, "discovery_messages_other_node": 0, "ygm_async_count": 12, "ygm_rpc_count": 10, "ygm_route_count": 0, "ygm_isend_count": 10, "ygm_isend_bytes": 228, "ygm_irecv_count": 9, "ygm_irecv_bytes": 190, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0049650110000000018},
+    {"rank": 10, "node_id": 0, "local_rank": 10, "hostname": "dxlgpu01", "expanded_states": 1, "peak_rss_bytes": 22585344, "execution_time_breakdown": {"initialization_seconds": 0.0001481039999999996, "state_generation_seconds": 1.9689999999940311e-06, "encoding_seconds": 2.690000000006576e-07, "duplicate_detection_seconds": 1.3999999999916857e-07, "communication_seconds": 1.1194000000002563e-05, "synchronization_seconds": 0.0067041990000000044, "other_seconds": 2.3729999999999585e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067201440000000008, "layer_sync_seconds": 0.006430619000000002, "candidates_same_rank": 0, "candidates_same_node": 2, "candidates_other_node": 0, "discovery_messages_same_node": 2, "discovery_messages_other_node": 0, "ygm_async_count": 2, "ygm_rpc_count": 1, "ygm_route_count": 0, "ygm_isend_count": 2, "ygm_isend_bytes": 38, "ygm_irecv_count": 1, "ygm_irecv_bytes": 19, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0060557389999999923},
+    {"rank": 11, "node_id": 0, "local_rank": 11, "hostname": "dxlgpu01", "expanded_states": 0, "peak_rss_bytes": 22585344, "execution_time_breakdown": {"initialization_seconds": 0.00013849900000000026, "state_generation_seconds": 4.0900000000329562e-07, "encoding_seconds": 0, "duplicate_detection_seconds": 0, "communication_seconds": 2.0199999999949425e-07, "synchronization_seconds": 0.0067183079999999992, "other_seconds": 2.6039999999980662e-06, "io_seconds": 0}, "elapsed_seconds": 0.0067215230000000001, "layer_sync_seconds": 0.0064436719999999975, "candidates_same_rank": 0, "candidates_same_node": 0, "candidates_other_node": 0, "discovery_messages_same_node": 0, "discovery_messages_other_node": 0, "ygm_async_count": 0, "ygm_rpc_count": 0, "ygm_route_count": 0, "ygm_isend_count": 0, "ygm_isend_bytes": 0, "ygm_irecv_count": 0, "ygm_irecv_bytes": 0, "ygm_iallreduce_count": 36, "waitsome_isend_irecv_seconds": 0, "waitsome_iallreduce_seconds": 0.0065870240000000056}
+  ],
+  "layers": [
+    {"depth": 0, "frontier": 1, "layer_seconds_max": 0.00051716200000000156, "expansion_seconds_max": 8.7990000000003066e-06, "sync_seconds_max": 0.00051659300000000269, "candidates_same_rank": 2, "candidates_same_node": 1, "candidates_other_node": 0},
+    {"depth": 1, "frontier": 3, "layer_seconds_max": 0.00027683599999999906, "expansion_seconds_max": 1.0375999999999441e-05, "sync_seconds_max": 0.00027675500000000006, "candidates_same_rank": 0, "candidates_same_node": 8, "candidates_other_node": 0},
+    {"depth": 2, "frontier": 8, "layer_seconds_max": 0.0010269930000000004, "expansion_seconds_max": 1.5230000000001492e-05, "sync_seconds_max": 0.0010269330000000007, "candidates_same_rank": 5, "candidates_same_node": 13, "candidates_other_node": 0},
+    {"depth": 3, "frontier": 16, "layer_seconds_max": 0.0012875809999999994, "expansion_seconds_max": 1.4111000000000679e-05, "sync_seconds_max": 0.001287482999999999, "candidates_same_rank": 6, "candidates_same_node": 23, "candidates_other_node": 0},
+    {"depth": 4, "frontier": 25, "layer_seconds_max": 0.0010526299999999988, "expansion_seconds_max": 2.1174999999998279e-05, "sync_seconds_max": 0.0010521269999999999, "candidates_same_rank": 9, "candidates_same_node": 30, "candidates_other_node": 0},
+    {"depth": 5, "frontier": 34, "layer_seconds_max": 0.0010781459999999986, "expansion_seconds_max": 2.2359999999999047e-05, "sync_seconds_max": 0.0010780449999999997, "candidates_same_rank": 10, "candidates_same_node": 38, "candidates_other_node": 0},
+    {"depth": 6, "frontier": 35, "layer_seconds_max": 0.00082321900000000003, "expansion_seconds_max": 1.693699999999812e-05, "sync_seconds_max": 0.00082294400000000253, "candidates_same_rank": 7, "candidates_same_node": 39, "candidates_other_node": 0},
+    {"depth": 7, "frontier": 25, "layer_seconds_max": 0.00030057199999999895, "expansion_seconds_max": 8.9620000000012467e-06, "sync_seconds_max": 0.00030051199999999931, "candidates_same_rank": 2, "candidates_same_node": 34, "candidates_other_node": 0},
+    {"depth": 8, "frontier": 19, "layer_seconds_max": 3.2840000000006198e-05, "expansion_seconds_max": 8.3560000000010293e-06, "sync_seconds_max": 3.2708999999998822e-05, "candidates_same_rank": 4, "candidates_same_node": 18, "candidates_other_node": 0},
+    {"depth": 9, "frontier": 8, "layer_seconds_max": 2.535199999999932e-05, "expansion_seconds_max": 4.6869999999962775e-06, "sync_seconds_max": 2.5285999999999365e-05, "candidates_same_rank": 1, "candidates_same_node": 7, "candidates_other_node": 0},
+    {"depth": 10, "frontier": 4, "layer_seconds_max": 1.7120999999998415e-05, "expansion_seconds_max": 4.759999999992548e-07, "sync_seconds_max": 1.7062999999997719e-05, "candidates_same_rank": 0, "candidates_same_node": 2, "candidates_other_node": 0},
+    {"depth": 11, "frontier": 1, "layer_seconds_max": 1.6613000000002126e-05, "expansion_seconds_max": 1.3000000000096268e-07, "sync_seconds_max": 1.6535999999997553e-05, "candidates_same_rank": 0, "candidates_same_node": 0, "candidates_other_node": 0}
+  ],
+  "artifacts": [],
+  "results_root": "/mnt/lun_gpu1/j026250/projects/mancala-ipsj/results"
+}
