@@ -164,14 +164,37 @@ YGM 版が BFS 層ごとに1要素出力する。`--metrics` の有無にかか�
 外部保存した成果物の一覧。各要素は `type`, `path`, `description`。局面一覧（`--dump-states`）はディスクを消費するため、`docs/results/` に置かず外部ストレージへ保存し、ここにパスと条件を記録する想定。現時点では出力パターンのみを記録する。
 
 ## 6. 集計と作図
+
+### 図の一括生成
+
+Python 3 と Matplotlib を用意し、リポジトリのルートで実行する。
+
+```sh
+make figures
+make figures EXPERIMENT=miyabi-i-c
+make figures GAME=kalah
+make figures EXPERIMENT=mc003 GAME=kalah
+```
+
+既定では `docs/results/`（`MANCALA_RESULTS_DIR` で変更可能）の全実験を対象にする。
+`GAME` は `mancala_basic`、`kalah`、旧形式の `basic` から選ぶ。
+実験ごとに JSON があれば全ゲームを再集計し、指定したゲームの図を
+`figures/` 以下に再生成する。JSON がない場合も、旧 Markdown の全体図と
+MAP の MPI 呼び出し図を生成できる。
+
+全体図と盤面別図は、同じルールで計測設定が混在するときだけ
+`metrics_true/` と `metrics_false/` に分ける。測定不足で省略した図は実行中に表示し、
+作図エラーは最後に一覧表示して異常終了する。
+
+### 個別の集計と作図
 全図を PNG と SVG の2形式で保存する。以下では図のファイル名を PNG で代表して示す。
 
 ```sh
 python3 src/analysis/collect_results.py --experiment trial01
-python3 src/analysis/plot_comparison.py --experiment trial01 --m 2 --n 1 --game mancala_basic
+python3 src/analysis/plot_results.py --experiment trial01 --game mancala_basic
 ```
 
-`collect_results.py` は新旧のゲームをまとめて読み込み、ゲームとルールを区別して集計する。両作図スクリプトは引数を省略するとマンカラ・ベーシック（`--game mancala_basic`）を選び、図を `figures/mancala_basic/` に保存する。JSON の `board.game` と `board.rule` はともに `mancala_basic`。探索時の終局規則は固定で、`--end-rule` は使用できない。
+`collect_results.py` は新旧のゲームをまとめて読み込み、ゲームとルールを区別して集計する。`plot_results.py` はゲーム指定を省略するとマンカラ・ベーシック（`--game mancala_basic`）を選び、図を `figures/mancala_basic/` に保存する。JSON の `board.game` と `board.rule` はともに `mancala_basic`。探索時の終局規則は固定で、`--end-rule` は使用できない。
 
 集計時は `--results-root` で入力先を指定できる。旧形式の `runs/*/*/run.json` と隣接する `ranks.jsonl` も読み込む。元データは変更しない。
 
@@ -223,8 +246,6 @@ python3 src/analysis/plot_results.py --experiment mc003 --game kalah --board 2 1
 
 metrics の有無が混在する場合は `--metrics true` または `--metrics false` を指定する。マンカラ・ベーシック・カラハとも、同じ実験コード内の1ノード実行はホスト名を問わず盤面・ランク数ごとに集計する。速度向上率の基準となる1ランク実行と比較対象のホストが異なる場合もある。特定のホストに絞る場合だけ `--hostname mc003` のように指定する。複数ノードの実行にはこのホスト指定は適用されない。コミットや複数ノードの配置は区別しないため、条件を分ける場合は別の実験コードを使う。
 
-集計済み CSV から性能・通信の比較図を作る場合は `python3 src/analysis/plot_comparison.py --experiment mc003 --game kalah --m 2 --n 1` を実行する。出力先は同じ `figures/kalah/`。
-
 ### 旧基本マンカラの結果を参照する場合
 
 旧データは `basic/` に残す。旧実装では自分の store に着地した場合だけ連続着手となるため、終局条件が同じでも現行の結果とは分けて扱う。
@@ -268,7 +289,7 @@ python3 src/analysis/plot_mpi_calls.py --experiment miyabi-c-profile --game manc
 - `max_rank_ms.png` は横軸をMPIランク数、縦軸を累積時間（ms）とし、ランク平均（緑の丸）と最大（青のひし形）の反復中央値の間を塗りつぶす。右端に最大ランク数での両値を表示する。縦軸の範囲は関数ごとに異なる。どのランクが最大か、待ち時間が原因かは判別できない。
 - `us_per_call.png`（線形）と `us_per_call_log.png`（底2の対数）は、関数ごとに1回あたりの平均処理時間（µs）を表示する。各実行の全ランク累積時間を総呼び出し回数で割り、反復の中央値を点、最小値と最大値を誤差棒で示す。呼び出し0回は集計から除く。対数版では0の中央値と0に達する下側の誤差棒は表示しない。
 
-- `calls_per_rank.png` と `calls_per_rank_log.png` はランクあたりの平均呼び出し回数の折れ線図。点は反復の中央値、誤差棒は最小値から最大値を示す。縦軸はそれぞれ線形と底2の対数。正の中央値がない場合は対数版を省略する。
+- `total_calls.png` と `total_calls.svg` はランク数を行、MPI関数を列としたヒートマップ。各実行の全ランク合計呼び出し回数（`total_calls`）の反復中央値を表示し、列ごとの最大値を最も濃くする。欠測は「—」。ネットワーク上のメッセージ数とは異なる。
 
 既定では MPI_Barrier、MPI_Allreduce、MPI_Isend、MPI_Issend、MPI_Irecv、MPI_Reduce を対象とする。`--functions` を指定すると上記の図を指定関数に絞る。
 
@@ -286,3 +307,13 @@ python3 src/analysis/plot_mpi_calls.py --experiment miyabi-c-profile --game manc
 - Compute は局面生成、符号化、重複判定、初期化、その他の各時間の中央値を合計し、初期化とその他はまとめて表示する。
 - MPI は通信と同期の合計時間の中央値。棒の長さは共通の時間尺度で、左の割合の分母は Compute と MPI の合計（I/O を除く）。
 - 凡例の割合は各棒を100%とする。MPI は Isend、Allreduce、Barrier、Irecv、Issend、Reduce のランク平均累積時間の中央値を6関数の合計で正規化する。これは表示用の推定配分であり、アプリ側の通信・同期待ちを各関数で直接測った結果ではない。`--functions` にかかわらずこの図は6関数固定。各棒は左から値の大きい順に1から番号を付け、右側に番号・項目名・割合を縦に並べる。
+
+### Miyabi-C プロファイル HTML の更新
+
+`docs/miyabi-c-profile.html` は集計値を埋め込んだ静的 HTML。単一ノードの実験を追加したら、対応する完走 JSON と MAP を配置し、リポジトリのルートで以下を実行する。
+
+```bash
+make figures
+```
+
+対象をこの実験に限定する場合は `make figures EXPERIMENT=miyabi-c-profile` を使う。`GAME` 指定時は全ゲームをまとめる HTML の更新を省く。全盤面の MPI 関数別の図と CSV を生成し、MAP と JSON を再集計してから、既存 HTML の集計データと件数を更新する。通信＋同期は実行ごとに合計してから反復の中央値を取る。

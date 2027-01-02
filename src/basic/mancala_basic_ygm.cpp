@@ -43,16 +43,18 @@ using VisitedMap = std::unordered_map<Key, std::monostate, KeyHash>;
 
 constexpr std::string_view usage =
     "Usage: mancala_basic_ygm M N [--experiment NAME] "
-    "[--metrics] [--dump-states PREFIX]\n";
+    "[--visited dense|sparse] [--metrics] [--dump-states PREFIX]\n";
 
 struct Options {
   mancala::Options game;
   bool metrics = false;
   std::string dump_prefix;
+  bool sparse = false;
 };
 
 Options parse_options(int argc, char *argv[]) {
   Options options{mancala::parse_board(argc, argv), false, {}};
+  bool visited_set = false;
   for (int i = 3; i < argc; ++i) {
     const std::string_view flag = argv[i];
     if (flag == "--metrics") {
@@ -63,7 +65,10 @@ Options parse_options(int argc, char *argv[]) {
       throw std::invalid_argument("Missing value for " + std::string(flag));
     }
     const std::string_view value = argv[i];
-    if (flag == "--dump-states" && !value.empty() && !value.starts_with("--")) {
+    if (flag == "--visited" && !visited_set && (value == "dense" || value == "sparse")) {
+      options.sparse = value == "sparse";
+      visited_set = true;
+    } else if (flag == "--dump-states" && !value.empty() && !value.starts_with("--")) {
       options.dump_prefix = value;
     } else {
       throw std::invalid_argument("Invalid option or value for " + std::string(flag));
@@ -453,14 +458,15 @@ int main(int argc, char *argv[]) {
   }
 
   try {
-    if (mancala::DenseStateCodec::supports(options.game)) {
+    if (!options.sparse) {
       const mancala::DenseStateCodec codec(options.game);
       const auto size = codec.state_space_size();
-      world.cerr0("[setup] state_space=", size, " visited_bytes=", size,
+      world.cerr0("[setup] visited=dense state_space=", size, " visited_bytes=", size,
                   " mpi_ranks=", world.size(), "\n");
       DenseVisited visited(world, size);
       enumerate(world, options, codec, visited, setup_started);
     } else {
+      world.cerr0("[setup] visited=sparse\n");
       mancala::with_ygm_state_codec(options.game, [&](const auto &codec) {
         using Codec = std::decay_t<decltype(codec)>;
         SparseVisited<typename Codec::Key> visited(world);

@@ -13,6 +13,7 @@ import json
 import statistics
 import math
 import os
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -107,9 +108,23 @@ def select_game(parser, args):
         args.rule = rules[0]
     if args.rule not in rules:
         parser.error(f"Invalid rule for {args.game}: {args.rule}")
-    if args.game == "basic":
-        return "basic_mancala_ygm", "" if args.rule == "no_move_loses" else args.rule
-    return f"{args.game}_ygm", args.game
+    return game_settings(args.game, args.rule)
+
+
+def game_settings(game, rule):
+    if game == "basic":
+        return "basic_mancala_ygm", "" if rule == "no_move_loses" else rule
+    return f"{game}_ygm", game
+
+
+def legacy_records(root: Path):
+    # Legacy Markdown records under docs/results.
+    for path in sorted(root.rglob("*.md")):
+        for block in re.findall(r"```ini\n(.*?)```", path.read_text(), re.S):
+            d = dict(line.split("=", 1) for line in block.splitlines()
+                     if "=" in line)
+            if "hostname" in d and "max_rank_peak_rss_gb" in d:
+                yield path, d
 
 
 def run_paths(root: Path):

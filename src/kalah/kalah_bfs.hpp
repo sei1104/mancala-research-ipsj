@@ -18,15 +18,24 @@ struct BfsOptions {
   Setup setup;
   std::string dump_prefix;
   bool metrics = false;
+  bool sparse = false;
 };
 
 inline BfsOptions parse_bfs_options(int argc, char *argv[],
-                                    bool allow_metrics = false) {
+                                    bool ygm_options = false) {
   BfsOptions options{parse_setup(argc < 3 ? argc : 3, argv), {}};
+  bool visited_set = false;
   for (int i = 3; i < argc; ++i) {
     const std::string_view flag = argv[i];
-    if (allow_metrics && flag == "--metrics") {
+    if (ygm_options && flag == "--metrics") {
       options.metrics = true;
+    } else if (ygm_options && flag == "--visited" && !visited_set && i + 1 < argc) {
+      const std::string_view mode = argv[++i];
+      if (mode != "dense" && mode != "sparse") {
+        throw std::invalid_argument("Expected --visited dense or sparse");
+      }
+      options.sparse = mode == "sparse";
+      visited_set = true;
     } else if (flag == "--dump-states" && options.dump_prefix.empty() &&
                i + 1 < argc) {
       const std::string_view prefix = argv[++i];

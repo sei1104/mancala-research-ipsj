@@ -188,33 +188,31 @@ def call_times(data, ranks, functions, title, log=False):
     return fig
 
 
-def save_call_counts(rows, ranks, functions, out, prefix):
-    fig, ax = plt.subplots(figsize=(7, 4.6), layout="constrained")
-    positive = False
-    for name in functions:
-        med, low, high = [], [], []
-        for rank in ranks:
-            values = [r["calls_per_rank"] for r in rows
-                      if r["function"] == name and r["ranks"] == rank]
-            v = statistics.median(values) if values else math.nan
-            positive |= v > 0
-            med.append(v)
-            low.append(v - min(values) if values else 0)
-            high.append(max(values) - v if values else 0)
-        ax.errorbar(ranks, med, yerr=[low, high], marker="o", capsize=3, label=name)
-    ax.set_xscale("log", base=2)
-    ax.set_xticks(ranks, labels=[str(p) for p in ranks])
-    ax.set(title="Mean calls per rank", xlabel="MPI ranks (log₂ scale)", ylim=(0, None))
-    ax.grid(alpha=0.2)
-    fig.suptitle(f"MAP  |  {rows[0]['nodes']} node(s)")
-    ax.legend(fontsize=9, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.16))
-    save_png_svg(fig, out / f"{prefix}calls_per_rank.png", dpi=170)
-    if positive:
-        ax.set_yscale("log", base=2, nonpositive="mask")
-        ax.autoscale(axis="y")
-        ax.set_title("Mean calls per rank (log₂ scale)")
-        save_png_svg(fig, out / f"{prefix}calls_per_rank_log.png", dpi=170)
-    plt.close(fig)
+def call_counts(data, ranks, functions, title):
+    from matplotlib.patches import Rectangle
+
+    cols, rows = len(functions), len(ranks)
+    fig, ax = plt.subplots(figsize=(max(5, 1.4 * cols + 1), max(2.5, .55 * rows + 1.5)),
+                           layout="constrained")
+    for x, name in enumerate(functions):
+        counts = [data[p].get(name, {}).get("total_calls") for p in ranks]
+        peak = max((v for v in counts if v is not None), default=0)
+        for y, count in enumerate(counts):
+            ratio = count / peak if peak and count is not None else 0
+            color = plt.cm.Blues(.08 + .84 * ratio) if count is not None else "#eeeeee"
+            ax.add_patch(Rectangle((x, y), 1, 1, facecolor=color, edgecolor="white", lw=2))
+            label = "—" if count is None else f"{count:,}"
+            ax.text(x+.5, y+.5, label, ha="center", va="center", weight="bold",
+                    color="white" if ratio > .62 else "#102943")
+    ax.set(xlim=(0, cols), ylim=(rows, 0), ylabel="MPI ranks")
+    ax.set_xticks([i+.5 for i in range(cols)], [f.removeprefix("MPI_") for f in functions])
+    ax.set_yticks([i+.5 for i in range(rows)], ranks)
+    ax.xaxis.tick_top()
+    ax.tick_params(length=0, pad=6)
+    ax.spines[:].set_visible(False)
+    ax.set_title(title + "Total calls across ranks", pad=14, weight="bold")
+    ax.set_xlabel("Color scale per function", fontsize=9, color="#526578")
+    return fig
 
 
 def plot(parser, files, out, functions, prefix="", board_dir=None):
@@ -230,14 +228,8 @@ def plot(parser, files, out, functions, prefix="", board_dir=None):
         writer.writeheader()
         writer.writerows(rows)
     ranks = sorted({r["ranks"] for r in rows})
-    functions = functions or [
-            "MPI_Barrier",
-            "MPI_Allreduce",
-            "MPI_Isend",
-            "MPI_Issend",
-            "MPI_Irecv",
-            "MPI_Reduce",
-        ]
+    functions = functions or ["MPI_Isend", "MPI_Issend", "MPI_Irecv",
+                              "MPI_Allreduce", "MPI_Barrier", "MPI_Reduce"]
     selected = [f for f in functions if any(r["function"] == f for r in rows)]
     if not selected:
         parser.error(f"Requested functions missing. See {csv_path} for available names.")
@@ -248,7 +240,7 @@ def plot(parser, files, out, functions, prefix="", board_dir=None):
                 continue
             group = [r for r in rows if r["ranks"] == rank and r["function"] == name]
             metrics = {}
-            for key in ("ms_per_rank", "max_rank_ms", "us_per_call"):
+            for key in ("ms_per_rank", "max_rank_ms", "us_per_call", "total_calls"):
                 values = [r[key] for r in group if r[key] is not None]
                 if values:
                     metrics[key] = statistics.median(values)
@@ -264,7 +256,9 @@ def plot(parser, files, out, functions, prefix="", board_dir=None):
         fig = call_times(data, ranks, selected, title, log)
         save_png_svg(fig, out / f"{prefix}us_per_call{suffix}.png", dpi=170)
         plt.close(fig)
-    save_call_counts(rows, ranks, selected, out, prefix)
+    fig = call_counts(data, ranks, selected, title)
+    save_png_svg(fig, out / f"{prefix}total_calls.png", dpi=170)
+    plt.close(fig)
     if board_dir is not None:
         save_breakdowns(board_dir, rows, out, prefix)
     print(f"{len(files)} profiles -> {out}/{prefix}*.{{png,svg}}, {csv_path}")

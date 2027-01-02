@@ -2,7 +2,7 @@
 
 #include "mancala_basic_search.hpp"
 
-#include <array>
+#include <numeric>
 
 namespace mancala {
 
@@ -10,19 +10,34 @@ class DenseStateCodec {
 public:
   using Key = std::uint64_t;
 
-  static bool supports(const Options &options) {
-    return options.pits >= 2 && options.pits <= max_pits &&
-           options.stones <= max_stones_per_pit;
-  }
-
   explicit DenseStateCodec(const Options &options)
-      : pits_(options.pits), total_stones_(2 * pits_ * options.stones) {}
+      : pits_(options.pits), total_stones_(2 * pits_ * options.stones) {
+    // Check C(S + P, P) before allocating the ranking table.
+    Key count = 1;
+    for (Key p = 1; p <= 2 * pits_; ++p) {
+      const Key factor = total_stones_ + p;
+      const Key common = std::gcd(factor, p);
+      count /= p / common;
+      if (count > std::numeric_limits<Key>::max() / (factor / common)) {
+        throw std::invalid_argument("Dense table exceeds 64-bit IDs. Use --visited sparse.");
+      }
+      count *= factor / common;
+    }
+
+    // Each entry C(s + p, p) is bounded by the full state count.
+    counts_.assign((total_stones_ + 1) * (2 * pits_ + 1), 1);
+    for (std::size_t p = 1; p <= 2 * pits_; ++p) {
+      for (std::size_t s = 1; s <= total_stones_; ++s) {
+        counts_[p * (total_stones_ + 1) + s] =
+            suffix_count(s - 1, p) + suffix_count(s, p - 1);
+      }
+    }
+  }
 
   Key state_space_size() const { return suffix_count(total_stones_, 2 * pits_); }
 
   Key initial(StoneCount stones) const {
-    std::array<StoneCount, max_pits> side;
-    side.fill(stones);
+    std::vector<StoneCount> side(pits_, stones);
     Key key = 0;
     encode(side.data(), side.data(), key);
     return key;
@@ -69,28 +84,11 @@ public:
   }
 
 private:
-  static constexpr std::size_t max_pits = 6;
-  static constexpr std::size_t max_stones_per_pit = 4;
-  static constexpr std::size_t max_parts = 2 * max_pits;
-  static constexpr std::size_t max_total_stones = max_parts * max_stones_per_pit;
-
-  static constexpr auto binomial = [] {
-    std::array<std::array<Key, max_parts + 1>, max_total_stones + max_parts + 1>
-        table{};
-    for (std::size_t n = 0; n < table.size(); ++n) {
-      table[n][0] = 1;
-      for (std::size_t k = 1; k <= std::min(n, max_parts); ++k) {
-        table[n][k] = table[n - 1][k - 1] + table[n - 1][k];
-      }
-    }
-    return table;
-  }();
-
-  // A residual part accounts for stones in the stores.
-  static Key suffix_count(std::size_t remaining, std::size_t parts) {
-    return binomial[remaining + parts][parts];
+  Key suffix_count(std::size_t remaining, std::size_t parts) const {
+    return counts_[parts * (total_stones_ + 1) + remaining];
   }
 
+  std::vector<Key> counts_;
   std::size_t pits_;
   std::size_t total_stones_;
 };

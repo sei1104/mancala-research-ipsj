@@ -2,14 +2,13 @@
 
 #include "kalah_rules.hpp"
 
+#include <numeric>
+
 namespace kalah {
 
 class DenseStateCodec {
 public:
   using Key = std::uint64_t;
-
-  // One byte per ID across all ranks. Reserve larger spaces for sparse storage.
-  static constexpr Key max_visited_bytes = 64ULL * 1024 * 1024;
 
   static Key table_size(const Setup &setup) {
     const Key stones = 2ULL * setup.pits * setup.stones;
@@ -18,16 +17,19 @@ public:
     const Key terms = std::min(stones, explicit_cells);
     Key layouts = 1;
     for (Key i = 1; i <= terms; ++i) {
-      // The previous coefficient is bounded by the budget and top by Setup.
-      layouts = layouts * (top - i + 1) / i;
-      if (layouts > max_visited_bytes / turn_count) {
-        return 0;
+      // Cancel the denominator before multiplication to avoid overflow.
+      const Key factor = top - i + 1;
+      const Key common = std::gcd(factor, i);
+      layouts /= i / common;
+      if (layouts > std::numeric_limits<Key>::max() / turn_count / (factor / common)) {
+        throw std::invalid_argument("Dense table exceeds 64-bit IDs. Use --visited sparse.");
       }
+      layouts *= factor / common;
     }
     return layouts * turn_count;
   }
 
-  // Construct only after table_size has confirmed the space fits the budget.
+  // Construct only after table_size has confirmed the space fits in Key.
   explicit DenseStateCodec(const Setup &setup)
       : total_stones_(2ULL * setup.pits * setup.stones),
         explicit_cells_(2ULL * setup.pits + 1),
@@ -36,10 +38,11 @@ public:
     for (std::size_t n = 0; n < binomial_.size(); ++n) {
       binomial_[n][0] = 1;
       for (std::size_t k = 1; k <= std::min(n, explicit_cells_); ++k) {
-        // Coefficients above the budget cannot be queried for a supported board.
-        binomial_[n][k] =
-            std::min(max_visited_bytes,
-                     binomial_[n - 1][k - 1] + binomial_[n - 1][k]);
+        // Only unused coefficients can exceed the validated layout count.
+        const Key left = binomial_[n - 1][k - 1];
+        const Key right = binomial_[n - 1][k];
+        constexpr Key limit = std::numeric_limits<Key>::max();
+        binomial_[n][k] = left > limit - right ? limit : left + right;
       }
     }
   }

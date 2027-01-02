@@ -4,7 +4,7 @@ from collections import defaultdict
 from collect_results import add_game_options, select_game
 from collect_results import add_experiment_options, experiment_root, run_paths
 import json
-import re
+from collect_results import legacy_records
 from statistics import median
 
 import matplotlib
@@ -18,6 +18,8 @@ add_game_options(parser)
 add_experiment_options(parser)
 parser.add_argument("--hostname", help="filter single-node runs by host (default: all hosts)")
 parser.add_argument("--metrics", choices=("true", "false"), help="metrics mode")
+parser.add_argument("--single-node-only", action="store_true", help="skip multi-node figures")
+parser.add_argument("--split-metrics", action="store_true", help="use a metrics-specific output directory")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--by-board", action="store_true", help="Plot elapsed time for each board")
 mode.add_argument("--board", type=int, nargs=2, metavar=("M", "N"), help="Plot one board")
@@ -27,6 +29,11 @@ by_board = args.by_board or args.board is not None
 root = experiment_root(parser, args)
 program, figure_dir = select_game(parser, args)
 out = root / "figures" / figure_dir
+
+if args.split_metrics:
+    if not args.metrics:
+        parser.error("--split-metrics requires --metrics")
+    out /= f"metrics_{args.metrics}"
 
 metrics_modes = set()
 out.mkdir(parents=True, exist_ok=True)
@@ -64,13 +71,7 @@ def normalized_records():
     if args.game != "basic":
         return
 
-    # Legacy Markdown records under docs/results.
-    for path in sorted(root.rglob("*.md")):
-        for block in re.findall(r"```ini\n(.*?)```", path.read_text(), re.S):
-            d = dict(line.split("=", 1) for line in block.splitlines()
-                     if "=" in line)
-            if "hostname" in d and "max_rank_peak_rss_gb" in d:
-                yield path, d
+    yield from legacy_records(root)
 
 
 rule = args.rule
@@ -236,7 +237,8 @@ if not states:
     parser.error(f"No matching completed {program} runs for {rule} in {root}")
 if not by_board:
     plot_states()
-plot_multi_node(times, out, title, styles)
+if not args.single_node_only:
+    plot_multi_node(times, out, title, styles)
 # Keep the original paper layout only for its complete benchmark dataset.
 paper = (rule == "no_move_loses" and args.experiment == "dxlgpu"
          and all((board, 1, 1) in times for board in [(4, 3), (5, 4), (6, 3)])
